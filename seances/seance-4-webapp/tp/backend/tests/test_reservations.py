@@ -1,21 +1,13 @@
 ﻿import pytest
 
 
-PAYLOAD = {'item_id': 999, 'date_debut': '2026-09-01', 'date_fin': '2026-09-05'}
+PAYLOAD = {'borrower_id': 1, 'item_id': 999, 'date_debut': '2026-09-01', 'date_fin': '2026-09-05'}
 
 
-def test_creer_reservation_sans_acces_aux_items(client):
-    # Session 1 explicitly keeps reservations independent of the items storage.
+def test_reservation_exige_item_existant(client):
     response = client.post('/reservations', json=PAYLOAD)
-    assert response.status_code == 201
-    reservation = response.json()
-    assert reservation == {'id': 1, **PAYLOAD, 'statut': 'active'}
-    lecture = client.get(f"/reservations/{reservation['id']}")
-    assert lecture.status_code == 200
-    assert lecture.json() == reservation
-    second = client.post('/reservations', json=PAYLOAD)
-    assert second.status_code == 201
-    assert second.json()['id'] != reservation['id']
+    assert response.status_code == 404
+    assert client.get('/reservations').json() == []
 
 
 def test_liste_reservations_initialement_vide(client):
@@ -76,11 +68,16 @@ def test_parametres_liste_reservations_invalides(client, params):
     assert client.get('/reservations', params=params).status_code == 422
 
 
-def test_filtrer_reservations_avant_limite(client, storage):
+def test_filtrer_reservations_avant_limite(client, db):
+    from app.models import Item, Reservation
+    for i in (1, 2):
+        db.add(Item(id=i, owner_id=1, titre=f'Objet {i}', tarif_jour=5, disponible=True))
+    db.flush()
     for i in range(1, 26):
-        storage.reservations[i] = {
-            'id': i, **PAYLOAD, 'item_id': 1 if i % 2 else 2, 'statut': 'active',
-        }
+        db.add(Reservation(**{
+            'id': i, **PAYLOAD, 'item_id': 1 if i % 2 else 2, 'statut': 'annulee',
+        }))
+    db.flush()
     for params, expected in [
         ({}, list(range(1, 21))),
         ({'limit': 100}, list(range(1, 26))),
@@ -90,3 +87,34 @@ def test_filtrer_reservations_avant_limite(client, storage):
         response = client.get('/reservations', params=params)
         assert response.status_code == 200
         assert [r['id'] for r in response.json()] == expected
+
+
+@pytest.mark.parametrize(('start', 'end', 'status'), [
+    ('2026-08-01', '2026-08-10', 201),
+    ('2026-09-06', '2026-09-10', 201),
+    ('2026-08-30', '2026-09-02', 409),
+    ('2026-09-04', '2026-09-07', 409),
+    ('2026-08-30', '2026-09-07', 409),
+    ('2026-09-05', '2026-09-07', 201),
+    ('2026-08-30', '2026-09-01', 201),
+    ('2026-09-02', '2026-09-04', 409),
+    ('2026-09-01', '2026-09-05', 409),
+])
+def test_chevauchement(client, reservation_active, start, end, status):
+    response = client.post('/reservations', json={
+        **PAYLOAD, 'item_id': reservation_active['item_id'], 'date_debut': start, 'date_fin': end,
+    })
+    assert response.status_code == status, response.text
+
+
+def test_item_indisponible(client, item_velo):
+    client.patch(f"/items/{item_velo['id']}", json={'disponible': False})
+    assert client.post('/reservations', json={**PAYLOAD, 'item_id': item_velo['id']}).status_code == 409
+
+
+def test_patch_annulation_et_reutilisation_creneau(client, reservation_active):
+    path = f"/reservations/{reservation_active['id']}"
+    assert client.patch(path, json={'statut': 'terminee'}).status_code == 422
+    assert client.patch(path, json={'statut': 'annulee'}).status_code == 200
+    assert client.patch(path, json={'statut': 'annulee'}).status_code == 409
+    assert client.post('/reservations', json={**PAYLOAD, 'item_id': reservation_active['item_id']}).status_code == 201

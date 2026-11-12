@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 class ReservationCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    borrower_id: int = Field(ge=1)
     item_id: int = Field(ge=1)
     date_debut: date
     date_fin: date
@@ -19,8 +20,15 @@ class ReservationCreate(BaseModel):
 
 
 class ReservationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    borrower_id: int
     id: int
     item_id: int
     date_debut: date
     date_fin: date
-    statut: Literal["active", "annulee"]
+    statut: Literal["active", "annulee", "terminee"]
+
+
+class ReservationUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    statut: Literal["annulee"]

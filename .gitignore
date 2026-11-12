@@ -139,3 +139,6 @@ projet/
 # SharePoint / Teams (synchro locale, jamais versionné)
 sharepoint
 sharepoint/
+
+.env
+.venv/

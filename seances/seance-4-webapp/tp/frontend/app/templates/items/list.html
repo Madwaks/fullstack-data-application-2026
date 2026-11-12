@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Objets à louer</h1><p><a href="/items/new">Proposer un objet</a></p>
+<table><thead><tr><th>Objet</th><th>Tarif / jour</th><th>Disponibilité</th></tr></thead><tbody>
+{% for item in items %}<tr><td><a href="/items/{{ item.id }}">{{ item.titre }}</a></td><td>{{ item.tarif_jour }} €</td><td>{{ "Disponible" if item.disponible else "Indisponible" }}</td></tr>
+{% else %}<tr><td colspan="3">Aucun objet.</td></tr>{% endfor %}
+</tbody></table>
+{% endblock %}
