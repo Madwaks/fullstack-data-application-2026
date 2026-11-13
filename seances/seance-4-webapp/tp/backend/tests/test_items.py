@@ -2,22 +2,22 @@
 from fastapi.testclient import TestClient
 
 
-def test_creer_item_et_le_relire(client: TestClient):
-    payload = {'owner_id': 1, 'titre': 'Vélo de ville', 'tarif_jour': 8.5}
-    response = client.post('/items', json=payload)
+def test_creer_item_et_le_relire(client_alice: TestClient):
+    payload = {'titre': 'Vélo de ville', 'tarif_jour': 8.5}
+    response = client_alice.post('/items', json=payload)
     assert response.status_code == 201
     item = response.json()
-    assert item == {'id': 1, **payload, 'description': None, 'disponible': True, 'owner': {'id': 1, 'display_name': 'Test'}}
-    lecture = client.get(f"/items/{item['id']}")
+    assert item == {'id': 1, 'owner_id': 1, **payload, 'description': None, 'disponible': True, 'owner': {'id': 1, 'display_name': 'Alice'}}
+    lecture = client_alice.get(f"/items/{item['id']}")
     assert lecture.status_code == 200
     assert lecture.json() == item
-    second = client.post('/items', json=payload)
+    second = client_alice.post('/items', json=payload)
     assert second.status_code == 201
     assert second.json()['id'] != item['id']
 
 
-def test_liste_initialement_vide(client):
-    response = client.get('/items')
+def test_liste_initialement_vide(client_alice):
+    response = client_alice.get('/items')
     assert response.status_code == 200
     assert response.json() == []
 
@@ -28,50 +28,50 @@ def test_liste_initialement_vide(client):
     ({'tarif_jour': 0}, 'tarif_jour'), ({'tarif_jour': -3}, 'tarif_jour'),
     ({'couleur': 'rouge'}, 'couleur'),
 ])
-def test_creation_invalide_renvoie_422(client, changement, champ):
-    payload = {'owner_id': 1, 'titre': 'Vélo de ville', 'tarif_jour': 8.5, **changement}
-    response = client.post('/items', json=payload)
+def test_creation_invalide_renvoie_422(client_alice, changement, champ):
+    payload = {'titre': 'Vélo de ville', 'tarif_jour': 8.5, **changement}
+    response = client_alice.post('/items', json=payload)
     assert response.status_code == 422
     assert champ in [error['loc'][-1] for error in response.json()['detail']]
-    assert client.get('/items').json() == []
+    assert client_alice.get('/items').json() == []
 
 
 @pytest.mark.parametrize('payload', [{}, {'titre': 'Vélo'}, {'tarif_jour': 8.5}])
-def test_creation_champ_obligatoire_manquant(client, payload):
-    assert client.post('/items', json=payload).status_code == 422
+def test_creation_champ_obligatoire_manquant(client_alice, payload):
+    assert client_alice.post('/items', json=payload).status_code == 422
 
 
 @pytest.mark.parametrize('longueur', [3, 120])
-def test_creation_bornes_valides(client, longueur):
-    response = client.post('/items', json={
-        'owner_id': 1, 'titre': 'x' * longueur, 'description': 'x' * 1000, 'tarif_jour': 0.01,
+def test_creation_bornes_valides(client_alice, longueur):
+    response = client_alice.post('/items', json={
+        'titre': 'x' * longueur, 'description': 'x' * 1000, 'tarif_jour': 0.01,
     })
     assert response.status_code == 201
     assert response.json()['titre'] == 'x' * longueur
 
 
-def test_put_remplace_et_reinitialise_les_champs_optionnels(client, item_velo):
+def test_put_remplace_et_reinitialise_les_champs_optionnels(client_alice, item_velo):
     path = f"/items/{item_velo['id']}"
-    assert client.patch(path, json={'disponible': False}).status_code == 200
-    response = client.put(path, json={'owner_id': 1, 'titre': 'Tente', 'tarif_jour': 12})
+    assert client_alice.patch(path, json={'disponible': False}).status_code == 200
+    response = client_alice.put(path, json={'titre': 'Tente', 'tarif_jour': 12})
     assert response.status_code == 200
     assert response.json() == {
-        'id': item_velo['id'], 'owner_id': 1, 'owner': {'id': 1, 'display_name': 'Test'}, 'titre': 'Tente', 'tarif_jour': 12,
+        'id': item_velo['id'], 'owner_id': 1, 'owner': {'id': 1, 'display_name': 'Alice'}, 'titre': 'Tente', 'tarif_jour': 12,
         'description': None, 'disponible': True,
     }
-    assert client.get(path).json() == response.json()
+    assert client_alice.get(path).json() == response.json()
 
 
 @pytest.mark.parametrize('changes', [
     {'titre': 'Vélo pliant'}, {'tarif_jour': 10}, {'disponible': False},
     {'description': None}, {},
 ])
-def test_patch_preserve_les_champs_non_fournis(client, item_velo, changes):
+def test_patch_preserve_les_champs_non_fournis(client_alice, item_velo, changes):
     path = f"/items/{item_velo['id']}"
-    response = client.patch(path, json=changes)
+    response = client_alice.patch(path, json=changes)
     assert response.status_code == 200
     assert response.json() == {**item_velo, **changes}
-    assert client.get(path).json() == response.json()
+    assert client_alice.get(path).json() == response.json()
 
 
 @pytest.mark.parametrize(('method', 'payload'), [
@@ -79,43 +79,43 @@ def test_patch_preserve_les_champs_non_fournis(client, item_velo, changes):
     ('patch', {'titre': 'ab'}), ('patch', {'tarif_jour': -1}),
     ('patch', {'couleur': 'rouge'}),
 ])
-def test_modification_invalide_ne_change_pas_item(client, item_velo, method, payload):
+def test_modification_invalide_ne_change_pas_item(client_alice, item_velo, method, payload):
     path = f"/items/{item_velo['id']}"
-    assert client.request(method, path, json=payload).status_code == 422
-    assert client.get(path).json() == item_velo
+    assert client_alice.request(method, path, json=payload).status_code == 422
+    assert client_alice.get(path).json() == item_velo
 
 
-def test_supprimer_item_et_verifier_absence(client, item_velo):
+def test_supprimer_item_et_verifier_absence(client_alice, item_velo):
     path = f"/items/{item_velo['id']}"
-    response = client.delete(path)
+    response = client_alice.delete(path)
     assert response.status_code == 204
     assert response.content == b''
-    assert client.get(path).status_code == 404
-    assert client.delete(path).status_code == 404
-    assert client.get('/items').json() == []
+    assert client_alice.get(path).status_code == 404
+    assert client_alice.delete(path).status_code == 404
+    assert client_alice.get('/items').json() == []
 
 
 @pytest.mark.parametrize('method', ['get', 'put', 'patch', 'delete'])
-def test_item_absent_renvoie_404(client, method):
-    kwargs = {'json': {'owner_id': 1, 'titre': 'Tente', 'tarif_jour': 5}} if method in ('put', 'patch') else {}
-    assert client.request(method, '/items/999', **kwargs).status_code == 404
+def test_item_absent_renvoie_404(client_alice, method):
+    kwargs = {'json': { 'titre': 'Tente', 'tarif_jour': 5}} if method in ('put', 'patch') else {}
+    assert client_alice.request(method, '/items/999', **kwargs).status_code == 404
 
 
 @pytest.mark.parametrize('method', ['get', 'put', 'patch', 'delete'])
 @pytest.mark.parametrize('item_id', ['abc', '0', '-1'])
-def test_identifiant_item_invalide(client, method, item_id):
-    kwargs = {'json': {'owner_id': 1, 'titre': 'Tente', 'tarif_jour': 5}} if method in ('put', 'patch') else {}
-    assert client.request(method, f'/items/{item_id}', **kwargs).status_code == 422
+def test_identifiant_item_invalide(client_alice, method, item_id):
+    kwargs = {'json': { 'titre': 'Tente', 'tarif_jour': 5}} if method in ('put', 'patch') else {}
+    assert client_alice.request(method, f'/items/{item_id}', **kwargs).status_code == 422
 
 
 @pytest.mark.parametrize('params', [
     {'skip': -1}, {'limit': 0}, {'limit': 101}, {'disponible': 'peut-etre'},
 ])
-def test_parametres_liste_invalides(client, params):
-    assert client.get('/items', params=params).status_code == 422
+def test_parametres_liste_invalides(client_alice, params):
+    assert client_alice.get('/items', params=params).status_code == 422
 
 
-def test_filtres_et_pagination_appliques_dans_le_bon_ordre(client, db):
+def test_filtres_et_pagination_appliques_dans_le_bon_ordre(client_alice, db):
     from app.models import Item
     for i in range(1, 51):
         db.add(Item(**{
@@ -134,21 +134,21 @@ def test_filtres_et_pagination_appliques_dans_le_bon_ordre(client, db):
         ({'q': 'introuvable'}, []),
     ]
     for params, expected in cases:
-        response = client.get('/items', params=params)
+        response = client_alice.get('/items', params=params)
         assert response.status_code == 200
         assert [item['id'] for item in response.json()] == expected
 
 
 @pytest.mark.parametrize('price', [True, False, 0.001, 1000000, 'NaN', 'Infinity'])
-def test_tarif_compatible_numeric_8_2(client, price):
-    response = client.post('/items', json={'owner_id': 1, 'titre': 'Objet', 'tarif_jour': price})
+def test_tarif_compatible_numeric_8_2(client_alice, price):
+    response = client_alice.post('/items', json={'titre': 'Objet', 'tarif_jour': price})
     assert response.status_code == 422
-    assert client.get('/items').json() == []
+    assert client_alice.get('/items').json() == []
 
 
-def test_owner_obligatoire_et_prive(client):
-    assert client.post('/items', json={'titre': 'Objet', 'tarif_jour': 5}).status_code == 422
-    assert client.post('/items', json={'owner_id': 999, 'titre': 'Objet', 'tarif_jour': 5}).status_code == 404
-    item = client.post('/items', json={'owner_id': 1, 'titre': 'Objet', 'tarif_jour': 5}).json()
-    assert item['owner'] == {'id': 1, 'display_name': 'Test'}
+def test_owner_vient_du_jeton_et_reste_prive(client_alice, bob):
+    assert client_alice.post('/items', json={'owner_id': bob.id, 'titre': 'Objet', 'tarif_jour': 5}).status_code == 422
+    item = client_alice.post('/items', json={'titre': 'Objet', 'tarif_jour': 5}).json()
+    assert item['owner'] == {'id': 1, 'display_name': 'Alice'}
+    assert item['owner_id'] != bob.id
     assert 'email' not in item['owner'] and 'password_hash' not in item['owner']

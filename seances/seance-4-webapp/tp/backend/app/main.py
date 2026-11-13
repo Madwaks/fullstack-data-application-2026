@@ -1,9 +1,11 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from app.core.exceptions import BusinessError, Conflict, Forbidden, NotFound
-from app.routers import items, reservations
+from app.routers import auth, items, reservations
+from fastapi.exceptions import RequestValidationError
 
-app = FastAPI(title='GearShare API', version='0.2.0')
+app = FastAPI(title='GearShare API', version='0.3.0')
+app.include_router(auth.router)
 app.include_router(items.router)
 app.include_router(reservations.router)
 
@@ -15,3 +17,11 @@ def business_error(request: Request, exc: BusinessError):
 @app.get('/health', tags=['monitoring'])
 def health() -> dict[str, str]:
     return {'status': 'ok'}
+
+
+@app.exception_handler(RequestValidationError)
+def validation_error(request: Request, exc: RequestValidationError):
+    # Never echo raw credentials, including invalid registration passwords.
+    errors = [{key: value for key, value in error.items() if key not in ("input", "ctx")}
+              for error in exc.errors()]
+    return JSONResponse({"detail": errors}, status_code=422)

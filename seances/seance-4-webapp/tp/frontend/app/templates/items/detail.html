@@ -4,6 +4,9 @@
 <p>{{ item.tarif_jour }} € / jour — {{ "Disponible" if item.disponible else "Indisponible" }}</p>
 {% if message %}<p class="alerte alerte-succes">{{ message }}</p>{% endif %}
 <h2>Réservations</h2>
+{% if not request.cookies.get('access_token') %}
+<p><a href="/connexion?suivant=/items/{{ item.id }}">Connectez-vous pour consulter vos réservations et celles de vos objets.</a></p>
+{% endif %}
 {% for reservation in reservations %}<p>{{ reservation.date_debut }} → {{ reservation.date_fin }} : {{ reservation.statut }}</p>
 {% if reservation.statut == "active" %}<form method="post" action="/reservations/{{ reservation.id }}">
 <input type="hidden" name="item_id" value="{{ item.id }}"><input type="hidden" name="statut" value="annulee"><button>Annuler</button></form>{% endif %}

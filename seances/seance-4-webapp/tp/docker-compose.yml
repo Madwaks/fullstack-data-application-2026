@@ -35,6 +35,7 @@ services:
     build: ./frontend
     environment:
       API_BASE_URL: http://backend:8000
+      COOKIE_SECURE: "false"
     depends_on:
       backend:
         condition: service_healthy
@@ -42,6 +43,7 @@ services:
       - "8080:8080"
     volumes:
       - ./frontend/app:/code/app
+      - ./frontend/tests:/code/tests
     command: uvicorn app.main:app --host 0.0.0.0 --port 8080 --reload
 volumes:
   postgres_data:

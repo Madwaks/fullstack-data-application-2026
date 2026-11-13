@@ -1,7 +1,7 @@
-from app.repositories.user import UserRepository
-from app.core.exceptions import NotFound
+from app.core.exceptions import Forbidden, NotFound
 from app.models import Item
 from app.repositories.item import ItemRepository
+
 
 class ItemService:
     def __init__(self, db):
@@ -11,31 +11,27 @@ class ItemService:
     def get(self, item_id):
         item = self.repository.get(item_id)
         if item is None:
-            raise NotFound(f'Item {item_id} introuvable')
+            raise NotFound(f"Item {item_id} introuvable")
         return item
 
     def list(self, **filters):
         return self.repository.list(**filters)
 
-    def check_owner(self, owner_id):
-        if UserRepository(self.db).get(owner_id) is None:
-            raise NotFound(f'Propriétaire {owner_id} introuvable')
+    def create(self, payload, *, current_user_id):
+        return self.repository.add(Item(**payload.model_dump(), owner_id=current_user_id))
 
-    def create(self, payload):
-        self.check_owner(payload.owner_id)
-        return self.repository.add(Item(**payload.model_dump()))
-
-    def update(self, item_id, payload, *, replace=False):
+    def owned_item(self, item_id, current_user_id):
         item = self.get(item_id)
-        values = payload.model_dump(exclude_unset=not replace)
-        if 'owner_id' in values:
-            self.check_owner(values['owner_id'])
-        for name, value in values.items():
-            setattr(item, name, value)
-        self.db.flush()
-        if 'owner_id' in values:
-            self.db.expire(item, ['owner'])
+        if item.owner_id != current_user_id:
+            raise Forbidden("Vous n'êtes pas le propriétaire de ce matériel.")
         return item
 
-    def delete(self, item_id):
-        self.repository.delete(self.get(item_id))
+    def update(self, item_id, payload, *, current_user_id, replace=False):
+        item = self.owned_item(item_id, current_user_id)
+        for name, value in payload.model_dump(exclude_unset=not replace).items():
+            setattr(item, name, value)
+        self.db.flush()
+        return item
+
+    def delete(self, item_id, *, current_user_id):
+        self.repository.delete(self.owned_item(item_id, current_user_id))

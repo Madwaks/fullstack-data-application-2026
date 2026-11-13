@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Connexion — GearShare{% endblock %}
+{% block content %}
+<h1>Se connecter</h1>
+{% for error in errors %}<p class="alerte alerte-erreur">{{ error }}</p>{% endfor %}
+<form method="post" action="/connexion">
+  <input type="hidden" name="suivant" value="{{ suivant }}">
+  <label>Email <input type="email" name="email" required autocomplete="username" value="{{ email }}"></label>
+  <label>Mot de passe <input type="password" name="password" required maxlength="128" autocomplete="current-password"></label>
+  <button>Se connecter</button>
+</form>
+<p><a href="/inscription?suivant={{ suivant | urlencode }}">Créer un compte</a></p>
+{% endblock %}

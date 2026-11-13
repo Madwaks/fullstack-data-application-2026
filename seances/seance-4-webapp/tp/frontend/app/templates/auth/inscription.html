@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Inscription — GearShare{% endblock %}
+{% block content %}
+<h1>Créer un compte</h1>
+{% for error in errors %}<p class="alerte alerte-erreur">{{ error }}</p>{% endfor %}
+<form method="post" action="/inscription">
+  <input type="hidden" name="suivant" value="{{ suivant }}">
+  <label>Nom affiché <input name="display_name" required maxlength="80" value="{{ display_name }}" autocomplete="nickname"></label>
+  <label>Email <input type="email" name="email" required value="{{ email }}" autocomplete="username"></label>
+  <label>Mot de passe (12 à 128 caractères) <input type="password" name="password" required minlength="12" maxlength="128" autocomplete="new-password"></label>
+  <button>S'inscrire</button>
+</form>
+<p><a href="/connexion?suivant={{ suivant | urlencode }}">Se connecter</a></p>
+{% endblock %}

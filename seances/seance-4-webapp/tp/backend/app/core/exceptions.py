@@ -9,3 +9,7 @@ class Conflict(BusinessError):
 
 class Forbidden(BusinessError):
     pass
+
+
+class EmailAlreadyUsed(Conflict):
+    pass

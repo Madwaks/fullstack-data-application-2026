@@ -11,6 +11,12 @@
     <nav>
       <a href="/" class="logo">GearShare</a>
       <a href="/items">Objets</a>
+      {% if request.cookies.get('access_token') %}
+      <form method="post" action="/deconnexion"><button>Se déconnecter</button></form>
+      {% else %}
+      <a href="/connexion">Se connecter</a>
+      <a href="/inscription">Créer un compte</a>
+      {% endif %}
     </nav>
   </header>
   <main>

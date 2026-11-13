@@ -1,5 +1,5 @@
-from sqlalchemy import select
-from app.models import Reservation
+from sqlalchemy import or_, select
+from app.models import Item, Reservation
 
 class ReservationRepository:
     def __init__(self, db):
@@ -11,8 +11,10 @@ class ReservationRepository:
             statement = statement.with_for_update()
         return self.db.scalar(statement)
 
-    def list(self, item_id=None, skip=0, limit=20):
-        statement = select(Reservation).order_by(Reservation.id)
+    def list(self, *, current_user_id, item_id=None, skip=0, limit=20):
+        statement = select(Reservation).join(Item).where(or_(
+            Reservation.borrower_id == current_user_id, Item.owner_id == current_user_id,
+        )).order_by(Reservation.id)
         if item_id is not None:
             statement = statement.where(Reservation.item_id == item_id)
         return list(self.db.scalars(statement.offset(skip).limit(limit)))
