@@ -135,6 +135,7 @@ dmypy.json
 .claude/
 CLAUDE.md
 AGENTS.md
+!/AGENTS.md
 projet/
 # SharePoint / Teams (synchro locale, jamais versionné)
 sharepoint
