@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}GearShare{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
+</head>
+<body>
+  <header>
+    <nav>
+      <a href="/" class="logo">GearShare</a>
+      <a href="/items">Objets</a>
+      {% if request.cookies.get('access_token') %}
+      <form method="post" action="/deconnexion"><button>Se déconnecter</button></form>
+      {% else %}
+      <a href="/connexion">Se connecter</a>
+      <a href="/inscription">Créer un compte</a>
+      {% endif %}
+    </nav>
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

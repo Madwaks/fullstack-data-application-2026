@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Proposer un objet</h1>
+{% for error in errors %}<p class="alerte alerte-erreur">{{ error }}</p>{% endfor %}
+<form method="post" action="/items">
+<label>Titre <input name="titre" required minlength="3" maxlength="120" value="{{ values.get('titre', '') }}"></label>
+<label>Description <textarea name="description" maxlength="1000">{{ values.get('description') or '' }}</textarea></label>
+<label>Tarif par jour <input type="number" name="tarif_jour" required min="0.01" step="0.01" value="{{ values.get('tarif_jour', '') }}"></label>
+<label><input type="checkbox" name="disponible" {% if values.get('disponible') %}checked{% endif %}> Disponible</label>
+<button>Créer</button></form><p><a href="/items">Retour à la liste</a></p>
+{% endblock %}
