@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block title %}Connexion — GearShare{% endblock %}
+
+{% block content %}
+<h1>Se connecter</h1>
+
+{% if erreurs %}
+<div class="alert error">
+  <ul>
+    {% for err in erreurs %}
+    <li>{{ err }}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<form method="post" action="/connexion">
+  <input type="hidden" name="suivant" value="{{ suivant or '/items' }}">
+
+  <div>
+    <label for="email">Adresse e-mail</label>
+    <input type="email" id="email" name="email" value="{{ email or '' }}" required>
+  </div>
+
+  <div>
+    <label for="password">Mot de passe</label>
+    <input type="password" id="password" name="password" required>
+  </div>
+
+  <button type="submit">Se connecter</button>
+</form>
+
+<p>Pas encore de compte ? <a href="/inscription">Créer un compte</a></p>
+{% endblock %}
