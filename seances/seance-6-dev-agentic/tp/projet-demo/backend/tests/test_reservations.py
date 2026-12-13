@@ -1,0 +1,407 @@
+from fastapi.testclient import TestClient
+
+from app.models.user import User
+
+
+def test_create_reservation(
+    client_bob: TestClient,
+    bob: User,
+    item: dict,
+) -> None:
+    response = client_bob.post(
+        "/reservations",
+        json={
+            "item_id": item["id"],
+            "date_debut": "2026-10-10",
+            "date_fin": "2026-10-12",
+        },
+    )
+
+    assert response.status_code == 201
+
+    data = response.json()
+
+    assert isinstance(data["id"], int)
+    assert data["item_id"] == item["id"]
+    assert data["borrower_id"] == bob.id
+    assert data["date_debut"] == "2026-10-10"
+    assert data["date_fin"] == "2026-10-12"
+    assert data["statut"] == "active"
+
+
+def test_create_reservation_invalid_dates(
+    client_bob: TestClient,
+    item: dict,
+) -> None:
+    response = client_bob.post(
+        "/reservations",
+        json={
+            "item_id": item["id"],
+            "date_debut": "2026-10-12",
+            "date_fin": "2026-10-10",
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_list_reservations(
+    client_bob: TestClient,
+    item: dict,
+) -> None:
+    r1 = client_bob.post(
+        "/reservations",
+        json={
+            "item_id": item["id"],
+            "date_debut": "2026-10-10",
+            "date_fin": "2026-10-12",
+        },
+    )
+    assert r1.status_code == 201
+
+    r2 = client_bob.post(
+        "/reservations",
+        json={
+            "item_id": item["id"],
+            "date_debut": "2026-10-15",
+            "date_fin": "2026-10-17",
+        },
+    )
+    assert r2.status_code == 201
+
+    response = client_bob.get("/reservations")
+
+    assert response.status_code == 200
+
+    data = [r for r in response.json() if r["item_id"] == item["id"]]
+
+    assert len(data) == 2
+    assert data[0]["id"] == r1.json()["id"]
+    assert data[1]["id"] == r2.json()["id"]
+    assert data[0]["statut"] == "active"
+    assert data[1]["statut"] == "active"
+
+
+def test_list_reservations_by_item(
+    client_bob: TestClient,
+    item: dict,
+) -> None:
+    response = client_bob.post(
+        "/reservations",
+        json={
+            "item_id": item["id"],
+            "date_debut": "2026-10-10",
+            "date_fin": "2026-10-12",
+        },
+    )
+    assert response.status_code == 201
+
+    response = client_bob.get(f"/reservations?item_id={item['id']}")
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert len(data) == 1
+    assert data[0]["item_id"] == item["id"]
+
+
+def test_get_reservation(
+    client_bob: TestClient,
+    item: dict,
+) -> None:
+    response = client_bob.post(
+        "/reservations",
+        json={
+            "item_id": item["id"],
+            "date_debut": "2026-10-10",
+            "date_fin": "2026-10-12",
+        },
+    )
+
+    assert response.status_code == 201
+
+    reservation_id = response.json()["id"]
+
+    response = client_bob.get(f"/reservations/{reservation_id}")
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["id"] == reservation_id
+    assert data["item_id"] == item["id"]
+    assert data["statut"] == "active"
+
+
+def test_get_reservation_not_found(client_bob: TestClient) -> None:
+    response = client_bob.get("/reservations/999999")
+
+    assert response.status_code == 404
+
+
+def test_cancel_reservation(
+    client_bob: TestClient,
+    item: dict,
+) -> None:
+    response = client_bob.post(
+        "/reservations",
+        json={
+            "item_id": item["id"],
+            "date_debut": "2026-10-10",
+            "date_fin": "2026-10-12",
+        },
+    )
+
+    assert response.status_code == 201
+
+    reservation_id = response.json()["id"]
+
+    response = client_bob.post(f"/reservations/{reservation_id}/annuler")
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["id"] == reservation_id
+    assert data["statut"] == "annulee"
+
+
+def test_cancel_reservation_twice(
+    client_bob: TestClient,
+    item: dict,
+) -> None:
+    response = client_bob.post(
+        "/reservations",
+        json={
+            "item_id": item["id"],
+            "date_debut": "2026-10-10",
+            "date_fin": "2026-10-12",
+        },
+    )
+
+    assert response.status_code == 201
+
+    reservation_id = response.json()["id"]
+
+    response = client_bob.post(f"/reservations/{reservation_id}/annuler")
+    assert response.status_code == 200
+
+    response = client_bob.post(f"/reservations/{reservation_id}/annuler")
+
+    assert response.status_code == 409
+
+
+def test_cancel_reservation_not_found(client_bob: TestClient) -> None:
+    response = client_bob.post("/reservations/999999/annuler")
+
+    assert response.status_code == 404
+
+
+def test_create_reservation_self_booking_forbidden(
+    client_alice: TestClient,
+    item: dict,
+) -> None:
+    response = client_alice.post(
+        "/reservations",
+        json={
+            "item_id": item["id"],
+            "date_debut": "2026-10-10",
+            "date_fin": "2026-10-12",
+        },
+    )
+
+    assert response.status_code == 403
+
+
+def test_create_reservation_overlap_conflict(
+    client_bob: TestClient,
+    item: dict,
+) -> None:
+    first = client_bob.post(
+        "/reservations",
+        json={
+            "item_id": item["id"],
+            "date_debut": "2026-10-10",
+            "date_fin": "2026-10-15",
+        },
+    )
+    assert first.status_code == 201
+
+    overlap = client_bob.post(
+        "/reservations",
+        json={
+            "item_id": item["id"],
+            "date_debut": "2026-10-12",
+            "date_fin": "2026-10-18",
+        },
+    )
+
+    assert overlap.status_code == 409
+
+
+def test_patch_cancel_reservation(
+    client_bob: TestClient,
+    item: dict,
+) -> None:
+    created = client_bob.post(
+        "/reservations",
+        json={
+            "item_id": item["id"],
+            "date_debut": "2026-10-10",
+            "date_fin": "2026-10-12",
+        },
+    )
+    assert created.status_code == 201
+    reservation_id = created.json()["id"]
+
+    # 1ère annulation via PATCH -> 200 OK
+    resp_ok = client_bob.patch(
+        f"/reservations/{reservation_id}",
+        json={"statut": "annulee"},
+    )
+    assert resp_ok.status_code == 200
+    assert resp_ok.json()["statut"] == "annulee"
+
+    # 2e annulation via PATCH -> 409 Conflict
+    resp_conflict = client_bob.patch(
+        f"/reservations/{reservation_id}",
+        json={"statut": "annulee"},
+    )
+    assert resp_conflict.status_code == 409
+
+    # Réservation inexistante -> 404 Not Found
+    resp_not_found = client_bob.patch(
+        "/reservations/999999",
+        json={"statut": "annulee"},
+    )
+    assert resp_not_found.status_code == 404
+
+
+def test_ac_01_1_cloturer_reservation_active_par_proprietaire(
+    client_alice: TestClient,
+    client_bob: TestClient,
+    item: dict,
+) -> None:
+    created = client_bob.post(
+        "/reservations",
+        json={
+            "item_id": item["id"],
+            "date_debut": "2026-10-10",
+            "date_fin": "2026-10-12",
+        },
+    )
+    assert created.status_code == 201
+
+    response = client_alice.post(
+        f"/reservations/{created.json()['id']}/terminer"
+    )
+
+    assert response.status_code == 200
+    assert response.json()["statut"] == "terminee"
+
+
+def test_ac_01_2_cloturer_reservation_inexistante(
+    client_alice: TestClient,
+) -> None:
+    response = client_alice.post("/reservations/999999/terminer")
+
+    assert response.status_code == 404
+
+
+def test_ac_01_3_cloturer_reservation_interdite_autre_proprietaire(
+    client_bob: TestClient,
+    item: dict,
+) -> None:
+    created = client_bob.post(
+        "/reservations",
+        json={
+            "item_id": item["id"],
+            "date_debut": "2026-10-10",
+            "date_fin": "2026-10-12",
+        },
+    )
+    assert created.status_code == 201
+
+    response = client_bob.post(
+        f"/reservations/{created.json()['id']}/terminer"
+    )
+
+    assert response.status_code == 403
+    assert client_bob.get(
+        f"/reservations/{created.json()['id']}"
+    ).json()["statut"] == "active"
+
+
+def test_ac_01_4_cloturer_reservation_sans_authentification(
+    client: TestClient,
+    client_bob: TestClient,
+    item: dict,
+) -> None:
+    created = client_bob.post(
+        "/reservations",
+        json={
+            "item_id": item["id"],
+            "date_debut": "2026-10-10",
+            "date_fin": "2026-10-12",
+        },
+    )
+    assert created.status_code == 201
+
+    response = client.post(
+        f"/reservations/{created.json()['id']}/terminer"
+    )
+
+    assert response.status_code == 401
+
+
+def test_ac_01_5_refuser_cloture_reservation_annulee_ou_terminee(
+    client_alice: TestClient,
+    client_bob: TestClient,
+    item: dict,
+) -> None:
+    cancelled = client_bob.post(
+        "/reservations",
+        json={
+            "item_id": item["id"],
+            "date_debut": "2026-10-10",
+            "date_fin": "2026-10-12",
+        },
+    )
+    assert cancelled.status_code == 201
+    cancelled_id = cancelled.json()["id"]
+    assert client_bob.post(
+        f"/reservations/{cancelled_id}/annuler"
+    ).status_code == 200
+
+    response = client_alice.post(
+        f"/reservations/{cancelled_id}/terminer"
+    )
+
+    assert response.status_code == 409
+    assert client_bob.get(f"/reservations/{cancelled_id}").json()["statut"] == "annulee"
+
+    completed = client_bob.post(
+        "/reservations",
+        json={
+            "item_id": item["id"],
+            "date_debut": "2026-10-15",
+            "date_fin": "2026-10-17",
+        },
+    )
+    assert completed.status_code == 201
+    completed_id = completed.json()["id"]
+    assert client_alice.post(
+        f"/reservations/{completed_id}/terminer"
+    ).status_code == 200
+
+    response = client_alice.post(
+        f"/reservations/{completed_id}/terminer"
+    )
+
+    assert response.status_code == 409
+    assert client_bob.get(f"/reservations/{completed_id}").json()["statut"] == "terminee"
+    assert client_alice.patch(
+        f"/reservations/{completed_id}",
+        json={"statut": "terminee"},
+    ).status_code == 422
