@@ -124,6 +124,11 @@ def test_prolongation_model_check_dates_et_motif(db_session: Session) -> None:
             "nouvelle_date_fin": date(2026, 12, 6),
             "motif": "   ",
         },
+        {
+            "ancienne_date_fin": date(2026, 12, 5),
+            "nouvelle_date_fin": date(2026, 12, 6),
+            "motif": "\t\r\n",
+        },
     )
 
     for values in invalid_values:

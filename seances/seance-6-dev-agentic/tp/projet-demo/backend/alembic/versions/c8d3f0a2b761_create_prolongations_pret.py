@@ -47,7 +47,7 @@ def upgrade() -> None:
             name="ck_prolongations_pret_statut_valide",
         ),
         sa.CheckConstraint(
-            "length(trim(motif)) > 0",
+            "motif ~ '[^[:space:]]'",
             name="ck_prolongations_pret_motif_non_vide",
         ),
         sa.ForeignKeyConstraint(

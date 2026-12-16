@@ -31,7 +31,7 @@ class ProlongationPret(Base):
             name="ck_prolongations_pret_statut_valide",
         ),
         CheckConstraint(
-            "length(trim(motif)) > 0",
+            "motif ~ '[^[:space:]]'",
             name="ck_prolongations_pret_motif_non_vide",
         ),
         Index(

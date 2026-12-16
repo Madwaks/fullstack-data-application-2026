@@ -159,7 +159,7 @@
                     Total avant : {{ p.total_avant }} € —
                     total proposé : {{ p.total_propose }} €
                   </p>
-                  {% if est_preteur and p.statut == "en_attente" %}
+                  {% if est_preteur and r.statut == "active" and p.statut == "en_attente" %}
                     <form
                       method="post"
                       action="/prolongations/{{ p.id }}/accepter"

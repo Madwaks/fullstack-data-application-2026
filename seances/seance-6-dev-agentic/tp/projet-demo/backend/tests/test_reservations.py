@@ -2,6 +2,7 @@ from datetime import date
 
 from fastapi.testclient import TestClient
 
+from app.models.reservation import Reservation
 from app.models.user import User
 from app.schemas.reservation import ReservationCreate
 from app.services.reservation import ReservationService
@@ -65,6 +66,81 @@ def test_create_reservation_verrouille_item_avant_controle_chevauchement(
     )
 
     assert calls == ["lock", "overlap"]
+
+
+def test_cancel_reservation_locks_item_and_reloads_reservation(
+    db_session,
+    bob: User,
+    item: dict,
+    monkeypatch,
+) -> None:
+    reservation = Reservation(
+        item_id=item["id"],
+        borrower_id=bob.id,
+        date_debut=date(2027, 1, 10),
+        date_fin=date(2027, 1, 12),
+        statut="active",
+    )
+    db_session.add(reservation)
+    db_session.flush()
+
+    service = ReservationService(db_session)
+    calls = []
+    original_get = service.repo.get
+    original_lock = service.item_repo.get_for_update
+
+    def get_reservation(reservation_id: int):
+        calls.append("reservation")
+        return original_get(reservation_id)
+
+    def lock_item(item_id: int):
+        calls.append("item")
+        return original_lock(item_id)
+
+    monkeypatch.setattr(service.repo, "get", get_reservation)
+    monkeypatch.setattr(service.item_repo, "get_for_update", lock_item)
+
+    service.cancel_reservation(reservation.id, user_id=bob.id)
+
+    assert calls == ["reservation", "item", "reservation"]
+
+
+def test_complete_reservation_locks_item_and_reloads_reservation(
+    db_session,
+    alice: User,
+    bob: User,
+    item: dict,
+    monkeypatch,
+) -> None:
+    reservation = Reservation(
+        item_id=item["id"],
+        borrower_id=bob.id,
+        date_debut=date(2027, 1, 10),
+        date_fin=date(2027, 1, 12),
+        statut="active",
+    )
+    db_session.add(reservation)
+    db_session.flush()
+
+    service = ReservationService(db_session)
+    calls = []
+    original_get = service.repo.get
+    original_lock = service.item_repo.get_for_update
+
+    def get_reservation(reservation_id: int):
+        calls.append("reservation")
+        return original_get(reservation_id)
+
+    def lock_item(item_id: int):
+        calls.append("item")
+        return original_lock(item_id)
+
+    monkeypatch.setattr(service.repo, "get", get_reservation)
+    monkeypatch.setattr(service.item_repo, "get_for_update", lock_item)
+
+    service.complete_reservation(reservation.id, user_id=alice.id)
+
+    assert calls == ["reservation", "item", "reservation"]
 
 
 def test_create_reservation_invalid_dates(

@@ -176,6 +176,7 @@ class ProlongationUiTests(unittest.TestCase):
     def test_ui_prolongation_actions_visibles_uniquement_proprietaire(self) -> None:
         user = {"id": 1}
         histories = {70: [dict(DEMANDE_EN_ATTENTE)]}
+        reservation = dict(RESERVATION)
         stack = ExitStack()
         self.addCleanup(stack.close)
         stack.enter_context(patch.object(api_client, "get_item", return_value=ITEM))
@@ -193,7 +194,7 @@ class ProlongationUiTests(unittest.TestCase):
             patch.object(
                 api_client,
                 "list_item_reservations",
-                return_value=[dict(RESERVATION)],
+                return_value=[reservation],
             )
         )
         stack.enter_context(
@@ -215,6 +216,15 @@ class ProlongationUiTests(unittest.TestCase):
         self.assertIn('action="/prolongations/71/refuser"', owner_page.text)
         self.assertNotIn('action="/reservations/70/prolongations"', owner_page.text)
 
+        reservation["statut"] = "terminee"
+        inactive_owner_page = self.client.get(
+            "/items/7",
+            cookies={"access_token": "owner-token"},
+        )
+        self.assertNotIn('action="/prolongations/71/accepter"', inactive_owner_page.text)
+        self.assertNotIn('action="/prolongations/71/refuser"', inactive_owner_page.text)
+
+        reservation["statut"] = "active"
         user["id"] = 2
         borrower_page = self.client.get(
             "/items/7",
@@ -222,6 +232,14 @@ class ProlongationUiTests(unittest.TestCase):
         )
         self.assertNotIn('action="/prolongations/71/accepter"', borrower_page.text)
         self.assertNotIn('action="/prolongations/71/refuser"', borrower_page.text)
+
+        user["id"] = 99
+        third_party_page = self.client.get(
+            "/items/7",
+            cookies={"access_token": "third-party-token"},
+        )
+        self.assertNotIn('action="/prolongations/71/accepter"', third_party_page.text)
+        self.assertNotIn('action="/prolongations/71/refuser"', third_party_page.text)
 
     def test_ui_prolongation_historique_visible_uniquement_aux_parties(self) -> None:
         history_mock = self._mock_detail_api(
@@ -288,6 +306,31 @@ class ProlongationUiTests(unittest.TestCase):
             "Projet prolongé",
             token="borrower-token",
         )
+
+    def test_ui_prolongation_affiche_erreur_validation_422(self) -> None:
+        self._mock_detail_api(
+            user_id=2,
+            reservations=[dict(RESERVATION)],
+            histories={70: []},
+        )
+        with patch.object(
+            api_client,
+            "create_prolongation",
+            side_effect=ApiError(422, "Le motif ne peut pas être vide."),
+        ):
+            response = self.client.post(
+                "/reservations/70/prolongations",
+                data={
+                    "item_id": "7",
+                    "nouvelle_date_fin": "2026-12-15",
+                    "motif": "   ",
+                },
+                cookies={"access_token": "borrower-token"},
+            )
+
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("Le motif ne peut pas être vide.", response.text)
+        self.assertIn('value="2026-12-15"', response.text)
 
     def test_ui_actions_prolongation_redirigent_apres_succes(self) -> None:
         with (
