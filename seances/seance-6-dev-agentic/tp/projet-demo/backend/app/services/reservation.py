@@ -39,7 +39,7 @@ class ReservationService:
     def create_reservation(
         self, data: ReservationCreate, borrower_id: int
     ) -> Reservation:
-        item = self.item_repo.get(data.item_id)
+        item = self.item_repo.get_for_update(data.item_id)
         if item is None:
             raise NotFoundError(f"Item {data.item_id} introuvable")
 

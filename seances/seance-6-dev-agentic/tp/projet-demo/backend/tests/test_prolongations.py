@@ -6,22 +6,25 @@ from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.exceptions import ConflictError
 from app.models.item import Item
 from app.models.prolongation_pret import ProlongationPret
 from app.models.reservation import Reservation
 from app.models.user import User
 from app.repositories.item import ItemRepository
 from app.repositories.prolongation_pret import ProlongationPretRepository
+from app.schemas.prolongation_pret import ProlongationCreate, ProlongationRead
+from app.services.prolongation_pret import ProlongationService
 
 
-def _create_reservation(db: Session) -> Reservation:
+def _create_reservation(db: Session, suffix: str = "") -> Reservation:
     owner = User(
-        email="owner-prolongation@test.fr",
+        email=f"owner{suffix}-prolongation@test.fr",
         display_name="Owner",
         password_hash="hash",
     )
     borrower = User(
-        email="borrower-prolongation@test.fr",
+        email=f"borrower{suffix}-prolongation@test.fr",
         display_name="Borrower",
         password_hash="hash",
     )
@@ -154,3 +157,142 @@ def test_repository_item_for_update_verrouille_la_ligne(
     assert len(statements) == 1
     compiled = statements[0].compile(dialect=postgresql.dialect())
     assert "FOR UPDATE" in str(compiled).upper()
+
+
+def test_service_prolongation_verrouille_objet_et_revalide_apres_verrou(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    request_reservation = _create_reservation(db_session, "request")
+    accept_reservation = _create_reservation(db_session, "accept")
+    repository = ProlongationPretRepository(db_session)
+    pending = repository.add(
+        reservation_id=accept_reservation.id,
+        ancienne_date_fin=accept_reservation.date_fin,
+        nouvelle_date_fin=date(2026, 12, 7),
+        motif="Demande à arbitrer",
+    )
+    service = ProlongationService(db_session)
+    original_lock = service.item_repo.get_for_update
+
+    def lock_and_complete_reservation(item_id: int) -> Item | None:
+        item = original_lock(item_id)
+        reservation = (
+            request_reservation
+            if item_id == request_reservation.item_id
+            else accept_reservation
+        )
+        reservation.statut = "terminee"
+        db_session.flush()
+        return item
+
+    monkeypatch.setattr(
+        service.item_repo,
+        "get_for_update",
+        lock_and_complete_reservation,
+    )
+
+    with pytest.raises(ConflictError):
+        service.request_extension(
+            request_reservation.id,
+            ProlongationCreate(
+                nouvelle_date_fin=date(2026, 12, 7),
+                motif="Demande après le verrou",
+            ),
+            user_id=request_reservation.borrower_id,
+        )
+
+    accept_item = db_session.get(Item, accept_reservation.item_id)
+    assert accept_item is not None
+    with pytest.raises(ConflictError):
+        service.accept(pending.id, user_id=accept_item.owner_id)
+
+    assert pending.statut == "en_attente"
+    assert accept_reservation.date_fin == date(2026, 12, 5)
+
+
+def test_service_prolongation_conflit_sur_chevauchement_actif(
+    db_session: Session,
+) -> None:
+    reservation = _create_reservation(db_session)
+    overlapping_reservation = Reservation(
+        item_id=reservation.item_id,
+        borrower_id=reservation.borrower_id,
+        date_debut=date(2026, 12, 6),
+        date_fin=date(2026, 12, 9),
+        statut="active",
+    )
+    db_session.add(overlapping_reservation)
+    db_session.flush()
+
+    service = ProlongationService(db_session)
+
+    with pytest.raises(ConflictError):
+        service.request_extension(
+            reservation.id,
+            ProlongationCreate(
+                nouvelle_date_fin=date(2026, 12, 8),
+                motif="Prolongation en conflit",
+            ),
+            user_id=reservation.borrower_id,
+        )
+
+    assert ProlongationPretRepository(db_session).list_for_reservation(
+        reservation.id
+    ) == []
+
+
+def test_service_prolongation_acceptation_reverifie_chevauchement_sans_modifier_etat(
+    db_session: Session,
+) -> None:
+    reservation = _create_reservation(db_session)
+    extension = ProlongationPretRepository(db_session).add(
+        reservation_id=reservation.id,
+        ancienne_date_fin=reservation.date_fin,
+        nouvelle_date_fin=date(2026, 12, 8),
+        motif="Demande initialement disponible",
+    )
+    overlapping_reservation = Reservation(
+        item_id=reservation.item_id,
+        borrower_id=reservation.borrower_id,
+        date_debut=date(2026, 12, 6),
+        date_fin=date(2026, 12, 9),
+        statut="active",
+    )
+    db_session.add(overlapping_reservation)
+    db_session.flush()
+    item = db_session.get(Item, reservation.item_id)
+    assert item is not None
+
+    with pytest.raises(ConflictError):
+        ProlongationService(db_session).accept(
+            extension.id,
+            user_id=item.owner_id,
+        )
+
+    assert extension.statut == "en_attente"
+    assert extension.traitee_at is None
+    assert reservation.date_fin == date(2026, 12, 5)
+
+
+def test_service_prolongation_totaux_tarifaires_utilisent_duree_en_jours(
+    db_session: Session,
+) -> None:
+    reservation = _create_reservation(db_session)
+    extension = ProlongationPretRepository(db_session).add(
+        reservation_id=reservation.id,
+        ancienne_date_fin=reservation.date_fin,
+        nouvelle_date_fin=date(2026, 12, 8),
+        motif="  Motif conservé sans espaces  ",
+    )
+
+    payload = ProlongationCreate(
+        nouvelle_date_fin=date(2026, 12, 8),
+        motif="  Motif nettoyé  ",
+    )
+    response = ProlongationRead.model_validate(extension)
+
+    assert payload.motif == "Motif nettoyé"
+    assert response.total_avant == 40
+    assert response.total_propose == 70
+    assert "tarif_jour" not in response.model_dump()

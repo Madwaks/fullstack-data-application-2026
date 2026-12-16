@@ -1,6 +1,10 @@
+from datetime import date
+
 from fastapi.testclient import TestClient
 
 from app.models.user import User
+from app.schemas.reservation import ReservationCreate
+from app.services.reservation import ReservationService
 
 
 def test_create_reservation(
@@ -27,6 +31,40 @@ def test_create_reservation(
     assert data["date_debut"] == "2026-10-10"
     assert data["date_fin"] == "2026-10-12"
     assert data["statut"] == "active"
+
+
+def test_create_reservation_verrouille_item_avant_controle_chevauchement(
+    db_session,
+    bob: User,
+    item: dict,
+    monkeypatch,
+) -> None:
+    service = ReservationService(db_session)
+    calls = []
+    original_lock = service.item_repo.get_for_update
+    original_overlap_check = service.repo.has_overlap
+
+    def lock_item(item_id: int):
+        calls.append("lock")
+        return original_lock(item_id)
+
+    def check_overlap(item_id: int, date_debut: date, date_fin: date) -> bool:
+        calls.append("overlap")
+        return original_overlap_check(item_id, date_debut, date_fin)
+
+    monkeypatch.setattr(service.item_repo, "get_for_update", lock_item)
+    monkeypatch.setattr(service.repo, "has_overlap", check_overlap)
+
+    service.create_reservation(
+        ReservationCreate(
+            item_id=item["id"],
+            date_debut=date(2027, 1, 10),
+            date_fin=date(2027, 1, 12),
+        ),
+        borrower_id=bob.id,
+    )
+
+    assert calls == ["lock", "overlap"]
 
 
 def test_create_reservation_invalid_dates(
