@@ -30,6 +30,10 @@ class AvisService:
             raise ForbiddenError(
                 "Seul l'emprunteur de cette réservation peut déposer un avis"
             )
+        if reservation.statut == "litige":
+            raise ConflictError(
+                "Un avis ne peut pas être déposé tant que le litige est ouvert"
+            )
         if reservation.statut != "terminee":
             raise ConflictError(
                 "Un avis ne peut être déposé que pour une réservation terminée"

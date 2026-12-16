@@ -1,6 +1,6 @@
 # Plan d'implémentation — <nom de la feature>
 
-> Copiez ce fichier dans `docs/features/<nom-feature>/plan.md`. Le plan part d'une fiche
+<nom-feature>/plan.md`. Le plan part d'une fiche
 > **validée** et ne porte que sur le MVP. Chaque étape doit pouvoir être implémentée, testée et
 > relue seule, en laissant l'application dans un état qui marche.
 
