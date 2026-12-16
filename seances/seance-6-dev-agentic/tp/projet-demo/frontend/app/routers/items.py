@@ -62,7 +62,7 @@
 #         {"item": item, "reservations": reservations},
 #     )
 
-from typing import Annotated, Optional
+from typing import Annotated, Any, Optional
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
@@ -121,10 +121,19 @@ def create_item_action(
 
 @router.get("/items/{item_id}", response_class=HTMLResponse)
 def item_detail_page(request: Request, item_id: int, token: TokenDep):
+    return templates.TemplateResponse(
+        request,
+        "items/detail.html",
+        build_item_detail_context(item_id, token),
+    )
+
+
+def build_item_detail_context(item_id: int, token: str | None) -> dict[str, Any]:
     item = api_client.get_item(item_id)
     avis = api_client.get_item_avis(item_id)
     reservations = []
     current_user_id = None
+    prolongations_par_reservation = {}
     if token:
         try:
             current_user_id = api_client.get_me(token)["id"]
@@ -138,17 +147,35 @@ def item_detail_page(request: Request, item_id: int, token: TokenDep):
                 if exc.status_code != 401:
                     raise
                 current_user_id = None
+        if current_user_id is not None:
+            owner_id = item["owner"]["id"]
+            for reservation in reservations:
+                is_borrower = current_user_id == reservation["borrower_id"]
+                is_owner = current_user_id == owner_id
+                if not (is_borrower or is_owner):
+                    continue
+                try:
+                    prolongations_par_reservation[reservation["id"]] = (
+                        api_client.list_prolongations(
+                            reservation["id"],
+                            token=token,
+                        )
+                    )
+                except ApiError as exc:
+                    if exc.status_code != 401:
+                        raise
+                    current_user_id = None
+                    reservations = []
+                    prolongations_par_reservation = {}
+                    break
     avis_reservation_ids = {
         entry["reservation_id"] for entry in avis["avis"]
     }
-    return templates.TemplateResponse(
-        request,
-        "items/detail.html",
-        {
-            "item": item,
-            "avis": avis,
-            "avis_reservation_ids": avis_reservation_ids,
-            "reservations": reservations,
-            "current_user_id": current_user_id,
-        },
-    )
+    return {
+        "item": item,
+        "avis": avis,
+        "avis_reservation_ids": avis_reservation_ids,
+        "reservations": reservations,
+        "current_user_id": current_user_id,
+        "prolongations_par_reservation": prolongations_par_reservation,
+    }

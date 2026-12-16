@@ -237,5 +237,49 @@ class ApiClient:
             token=token,
         )
 
+    def create_prolongation(
+        self,
+        reservation_id: int,
+        nouvelle_date_fin: date,
+        motif: str,
+        token: str | None,
+    ) -> dict[str, Any]:
+        return self._send(
+            "POST",
+            f"/reservations/{reservation_id}/prolongations",
+            json={
+                "nouvelle_date_fin": nouvelle_date_fin.isoformat(),
+                "motif": motif,
+            },
+            token=token,
+        )
+
+    def list_prolongations(
+        self, reservation_id: int, token: str | None
+    ) -> List[dict[str, Any]]:
+        return self._send(
+            "GET",
+            f"/reservations/{reservation_id}/prolongations",
+            token=token,
+        )
+
+    def accept_prolongation(
+        self, prolongation_id: int, token: str | None
+    ) -> dict[str, Any]:
+        return self._send(
+            "POST",
+            f"/prolongations/{prolongation_id}/accepter",
+            token=token,
+        )
+
+    def refuse_prolongation(
+        self, prolongation_id: int, token: str | None
+    ) -> dict[str, Any]:
+        return self._send(
+            "POST",
+            f"/prolongations/{prolongation_id}/refuser",
+            token=token,
+        )
+
 
 api_client = ApiClient(base_url=os.getenv("API_BASE_URL", "http://backend:8000"))
