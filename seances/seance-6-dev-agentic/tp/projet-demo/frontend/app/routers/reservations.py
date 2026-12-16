@@ -1,69 +1,3 @@
-# from datetime import date
-# from typing import Annotated
-# from fastapi import APIRouter, Form, Request
-# from fastapi.responses import RedirectResponse
-
-# from app.api_client import ApiError, api_client
-# from app.templating import templates
-
-# router = APIRouter()
-
-
-# @router.post("/items/{item_id}/reservations")
-# def create_reservation_action(
-#     request: Request,
-#     item_id: int,
-#     date_debut: Annotated[date, Form()],
-#     date_fin: Annotated[date, Form()],
-# ):
-#     try:
-#         api_client.create_reservation(item_id, date_debut, date_fin)
-#     except ApiError as exc:
-#         if exc.status_code in (403, 409, 422):
-#             item = api_client.get_item(item_id)
-#             reservations = api_client.list_item_reservations(item_id)
-#             return templates.TemplateResponse(
-#                 request,
-#                 "items/detail.html",
-#                 {
-#                     "item": item,
-#                     "reservations": reservations,
-#                     "erreurs_reservation": exc.messages(),
-#                     "saisie": {"date_debut": date_debut, "date_fin": date_fin},
-#                 },
-#                 status_code=exc.status_code,
-#             )
-#         raise exc
-
-#     return RedirectResponse(f"/items/{item_id}?reservation=ok", status_code=303)
-
-
-# @router.post("/reservations/{reservation_id}")
-# def cancel_reservation_action(
-#     request: Request,
-#     reservation_id: int,
-#     item_id: Annotated[int, Form()],
-# ):
-#     try:
-#         api_client.cancel_reservation(reservation_id)
-#     except ApiError as exc:
-#         if exc.status_code == 409:
-#             item = api_client.get_item(item_id)
-#             reservations = api_client.list_item_reservations(item_id)
-#             return templates.TemplateResponse(
-#                 request,
-#                 "items/detail.html",
-#                 {
-#                     "item": item,
-#                     "reservations": reservations,
-#                     "erreur_globale": "Cette réservation est déjà annulée.",
-#                 },
-#                 status_code=409,
-#             )
-#         raise exc
-
-#     return RedirectResponse(f"/items/{item_id}?annulation=ok", status_code=303)
-
 from datetime import date
 from typing import Annotated
 from urllib.parse import quote
@@ -73,9 +7,39 @@ from fastapi.responses import RedirectResponse
 
 from app.api_client import ApiError, api_client
 from app.deps import TokenDep, safe_redirect_target
+from app.routers.items import load_item_detail_context
 from app.templating import templates
 
 router = APIRouter()
+
+
+def _render_detail_error(
+    request: Request,
+    item_id: int,
+    token: str | None,
+    status_code: int,
+    **context_updates,
+):
+    context = load_item_detail_context(item_id, token)
+    context.update(context_updates)
+    return templates.TemplateResponse(
+        request,
+        "items/detail.html",
+        context,
+        status_code=status_code,
+    )
+
+
+def _redirect_to_item_login(item_id: int) -> RedirectResponse:
+    target = safe_redirect_target(f"/items/{item_id}")
+    return RedirectResponse(
+        f"/connexion?suivant={quote(target, safe='/?=&')}",
+        status_code=303,
+    )
+
+
+def _parse_accessoires(accessoires: str) -> list[str]:
+    return [entry.strip() for entry in accessoires.split(",") if entry.strip()]
 
 
 @router.post("/items/{item_id}/reservations")
@@ -90,20 +54,13 @@ def create_reservation_action(
         api_client.create_reservation(item_id, date_debut, date_fin, token=token)
     except ApiError as exc:
         if exc.status_code in (403, 409, 422):
-            item = api_client.get_item(item_id)
-            reservations = (
-                api_client.list_item_reservations(item_id, token=token) if token else []
-            )
-            return templates.TemplateResponse(
+            return _render_detail_error(
                 request,
-                "items/detail.html",
-                {
-                    "item": item,
-                    "reservations": reservations,
-                    "erreurs_reservation": exc.messages(),
-                    "saisie": {"date_debut": date_debut, "date_fin": date_fin},
-                },
-                status_code=exc.status_code,
+                item_id,
+                token,
+                exc.status_code,
+                erreurs_reservation=exc.messages(),
+                saisie={"date_debut": date_debut, "date_fin": date_fin},
             )
         raise exc
 
@@ -121,19 +78,12 @@ def cancel_reservation_action(
         api_client.cancel_reservation(reservation_id, token=token)
     except ApiError as exc:
         if exc.status_code == 409:
-            item = api_client.get_item(item_id)
-            reservations = (
-                api_client.list_item_reservations(item_id, token=token) if token else []
-            )
-            return templates.TemplateResponse(
+            return _render_detail_error(
                 request,
-                "items/detail.html",
-                {
-                    "item": item,
-                    "reservations": reservations,
-                    "erreur_globale": "Cette réservation est déjà annulée.",
-                },
-                status_code=409,
+                item_id,
+                token,
+                409,
+                erreur_globale="Cette réservation est déjà annulée.",
             )
         raise exc
 
@@ -156,29 +106,14 @@ def complete_reservation_action(
         api_client.complete_reservation(reservation_id, token=token)
     except ApiError as exc:
         if exc.status_code == 401:
-            return RedirectResponse(
-                f"/connexion?suivant=/items/{item_id}", status_code=303
-            )
+            return _redirect_to_item_login(item_id)
         if exc.status_code in (403, 404, 409):
-            item = api_client.get_item(item_id)
-            avis = api_client.get_item_avis(item_id)
-            avis_reservation_ids = {
-                entry["reservation_id"] for entry in avis["avis"]
-            }
-            current_user = api_client.get_me(token)
-            reservations = api_client.list_item_reservations(item_id, token=token)
-            return templates.TemplateResponse(
+            return _render_detail_error(
                 request,
-                "items/detail.html",
-                {
-                    "item": item,
-                    "avis": avis,
-                    "avis_reservation_ids": avis_reservation_ids,
-                    "reservations": reservations,
-                    "current_user_id": current_user["id"],
-                    "erreur_globale": "; ".join(exc.messages()),
-                },
-                status_code=exc.status_code,
+                item_id,
+                token,
+                exc.status_code,
+                erreur_globale="; ".join(exc.messages()),
             )
         raise
 
@@ -210,34 +145,164 @@ def create_avis_action(
         )
     except ApiError as exc:
         if exc.status_code == 401:
-            raise
+            return _redirect_to_item_login(item_id)
         if exc.status_code in (403, 404, 409, 422):
-            item = api_client.get_item(item_id)
-            avis = api_client.get_item_avis(item_id)
-            current_user = api_client.get_me(token)
-            reservations = api_client.list_item_reservations(
-                item_id, token=token
-            )
-            avis_reservation_ids = {
-                entry["reservation_id"] for entry in avis["avis"]
-            }
-            return templates.TemplateResponse(
+            return _render_detail_error(
                 request,
-                "items/detail.html",
-                {
-                    "item": item,
-                    "avis": avis,
-                    "avis_reservation_ids": avis_reservation_ids,
-                    "reservations": reservations,
-                    "current_user_id": current_user["id"],
-                    "erreurs_avis": exc.messages(),
-                    "saisie_avis": {
-                        "note": note,
-                        "commentaire": commentaire,
-                    },
-                },
-                status_code=exc.status_code,
+                item_id,
+                token,
+                exc.status_code,
+                erreurs_avis=exc.messages(),
+                saisie_avis={"note": note, "commentaire": commentaire},
             )
         raise
 
     return RedirectResponse(f"/items/{item_id}?avis=ok", status_code=303)
+
+
+@router.post("/reservations/{reservation_id}/etats-des-lieux/depart")
+def create_etat_des_lieux_depart_action(
+    request: Request,
+    reservation_id: int,
+    token: TokenDep,
+    item_id: Annotated[int, Form(ge=1)],
+    etat_general: Annotated[str, Form()],
+    accessoires: Annotated[str, Form()] = "",
+    observations: Annotated[str | None, Form()] = None,
+):
+    if not token:
+        return _redirect_to_item_login(item_id)
+
+    form_values = {
+        "reservation_id": reservation_id,
+        "type_etape": "depart",
+        "etat_general": etat_general,
+        "accessoires": accessoires,
+        "observations": observations or "",
+    }
+    try:
+        api_client.create_etat_des_lieux_depart(
+            reservation_id,
+            {
+                "etat_general": etat_general,
+                "accessoires": _parse_accessoires(accessoires),
+                "observations": observations or None,
+            },
+            token=token,
+        )
+    except ApiError as exc:
+        if exc.status_code == 401:
+            return _redirect_to_item_login(item_id)
+        if exc.status_code in (403, 404, 409, 422):
+            return _render_detail_error(
+                request,
+                item_id,
+                token,
+                exc.status_code,
+                erreurs_etat_des_lieux=exc.messages(),
+                saisie_etat_des_lieux=form_values,
+            )
+        raise
+
+    return RedirectResponse(
+        f"/items/{item_id}?etat_des_lieux=ok",
+        status_code=303,
+    )
+
+
+@router.post("/reservations/{reservation_id}/etats-des-lieux/retour")
+def create_etat_des_lieux_retour_action(
+    request: Request,
+    reservation_id: int,
+    token: TokenDep,
+    item_id: Annotated[int, Form(ge=1)],
+    etat_general: Annotated[str, Form()],
+    conforme: Annotated[bool, Form()] = False,
+    accessoires: Annotated[str, Form()] = "",
+    observations: Annotated[str | None, Form()] = None,
+    motif_litige: Annotated[str | None, Form()] = None,
+):
+    if not token:
+        return _redirect_to_item_login(item_id)
+
+    form_values = {
+        "reservation_id": reservation_id,
+        "type_etape": "retour",
+        "etat_general": etat_general,
+        "accessoires": accessoires,
+        "observations": observations or "",
+        "conforme": conforme,
+        "motif_litige": motif_litige or "",
+    }
+    try:
+        api_client.create_etat_des_lieux_retour(
+            reservation_id,
+            {
+                "etat_general": etat_general,
+                "accessoires": _parse_accessoires(accessoires),
+                "observations": observations or None,
+                "conforme": conforme,
+                "motif_litige": motif_litige or None,
+            },
+            token=token,
+        )
+    except ApiError as exc:
+        if exc.status_code == 401:
+            return _redirect_to_item_login(item_id)
+        if exc.status_code in (403, 404, 409, 422):
+            return _render_detail_error(
+                request,
+                item_id,
+                token,
+                exc.status_code,
+                erreurs_etat_des_lieux=exc.messages(),
+                saisie_etat_des_lieux=form_values,
+            )
+        raise
+
+    return RedirectResponse(
+        f"/items/{item_id}?etat_des_lieux=ok",
+        status_code=303,
+    )
+
+
+@router.post("/reservations/{reservation_id}/litige/reponse")
+def create_litige_reponse_action(
+    request: Request,
+    reservation_id: int,
+    token: TokenDep,
+    item_id: Annotated[int, Form(ge=1)],
+    reponse_emprunteur: Annotated[str, Form()],
+):
+    if not token:
+        return _redirect_to_item_login(item_id)
+
+    form_values = {
+        "reservation_id": reservation_id,
+        "type_etape": "reponse",
+        "reponse_emprunteur": reponse_emprunteur,
+    }
+    try:
+        api_client.create_litige_reponse(
+            reservation_id,
+            reponse_emprunteur,
+            token=token,
+        )
+    except ApiError as exc:
+        if exc.status_code == 401:
+            return _redirect_to_item_login(item_id)
+        if exc.status_code in (403, 404, 409, 422):
+            return _render_detail_error(
+                request,
+                item_id,
+                token,
+                exc.status_code,
+                erreurs_etat_des_lieux=exc.messages(),
+                saisie_etat_des_lieux=form_values,
+            )
+        raise
+
+    return RedirectResponse(
+        f"/items/{item_id}?etat_des_lieux=ok",
+        status_code=303,
+    )

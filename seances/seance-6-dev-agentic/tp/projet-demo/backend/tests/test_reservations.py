@@ -292,9 +292,15 @@ def test_ac_01_1_cloturer_reservation_active_par_proprietaire(
         },
     )
     assert created.status_code == 201
+    reservation_id = created.json()["id"]
+    etats = client_bob.get(
+        f"/reservations/{reservation_id}/etats-des-lieux"
+    )
+    assert etats.status_code == 200
+    assert etats.json() == {"depart": None, "retour": None}
 
     response = client_alice.post(
-        f"/reservations/{created.json()['id']}/terminer"
+        f"/reservations/{reservation_id}/terminer"
     )
 
     assert response.status_code == 200
