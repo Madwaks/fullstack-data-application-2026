@@ -223,6 +223,35 @@ class ApiClient:
             "POST", f"/reservations/{reservation_id}/terminer", token=token
         )
 
+    def get_passation(
+        self, reservation_id: int, token: str | None
+    ) -> dict[str, Any]:
+        return self._send(
+            "GET",
+            f"/reservations/{reservation_id}/passation",
+            token=token,
+        )
+
+    def validate_passation_retrait(
+        self, reservation_id: int, code: str, token: str | None
+    ) -> dict[str, Any]:
+        return self._send(
+            "POST",
+            f"/reservations/{reservation_id}/passation/retrait",
+            json={"code": code},
+            token=token,
+        )
+
+    def validate_passation_restitution(
+        self, reservation_id: int, code: str, token: str | None
+    ) -> dict[str, Any]:
+        return self._send(
+            "POST",
+            f"/reservations/{reservation_id}/passation/restitution",
+            json={"code": code},
+            token=token,
+        )
+
     def create_avis(
         self,
         reservation_id: int,
