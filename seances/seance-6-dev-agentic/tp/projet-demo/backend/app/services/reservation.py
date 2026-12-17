@@ -88,12 +88,6 @@ class ReservationService:
             raise ForbiddenError(
                 "Seul le propriétaire de l'objet peut clôturer cette réservation"
             )
-        if reservation.statut != "active":
-            raise ConflictError(
-                "Seule une réservation active peut être clôturée"
-            )
-
-        reservation.statut = "terminee"
-        self.db.flush()
-        self.db.refresh(reservation)
-        return reservation
+        raise ConflictError(
+            "La clôture doit être validée par le code PIN de restitution"
+        )

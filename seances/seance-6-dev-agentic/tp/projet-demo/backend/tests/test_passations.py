@@ -1,9 +1,44 @@
 from datetime import date
 
+import pytest
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.orm import Session
 
+from app.core.exceptions import (
+    ConflictError,
+    ForbiddenError,
+    InvalidPassationCodeError,
+    LockedError,
+    NotFoundError,
+)
+from app.models.passation import PassationPin
 from app.models.reservation import Reservation
 from app.repositories.passation import PassationRepository
+from app.repositories.reservation import ReservationRepository
+from app.schemas.reservation import ReservationCreate
+from app.services.passation import PassationService
+
+
+def _create_reservation_with_passation(
+    db_session: Session,
+    *,
+    item_id: int,
+    borrower_id: int,
+    statut: str = "active",
+) -> tuple[Reservation, PassationPin]:
+    reservation = ReservationRepository(db_session).add(
+        ReservationCreate(
+            item_id=item_id,
+            date_debut=date(2026, 10, 10),
+            date_fin=date(2026, 10, 12),
+        ),
+        borrower_id=borrower_id,
+    )
+    reservation.statut = statut
+    db_session.flush()
+    passation = PassationRepository(db_session).get_by_reservation(reservation.id)
+    assert passation is not None
+    return reservation, passation
 
 
 def test_ac_mvp_passations_generation_codes_distincts(
@@ -79,3 +114,253 @@ def test_ac_mvp_reservation_existante_creation_paresseuse_passation(
     assert retrieved_again is not None
     assert retrieved_again.id == passation.id
     assert repository.get_or_create_for_reservation(999_999) is None
+
+
+def test_ac_01_1_consulter_passation_emprunteur_sans_restitution(
+    db_session: Session,
+    bob,
+    item: dict,
+) -> None:
+    reservation, passation = _create_reservation_with_passation(
+        db_session,
+        item_id=item["id"],
+        borrower_id=bob.id,
+    )
+
+    read = PassationService(db_session).get_passation(reservation.id, bob.id)
+    payload = read.model_dump(exclude_none=True)
+
+    assert payload["code_retrait"] == passation.code_retrait
+    assert "code_restitution" not in payload
+
+
+def test_ac_01_2_consulter_passation_proprietaire_sans_retrait(
+    db_session: Session,
+    alice,
+    bob,
+    item: dict,
+) -> None:
+    reservation, passation = _create_reservation_with_passation(
+        db_session,
+        item_id=item["id"],
+        borrower_id=bob.id,
+    )
+
+    read = PassationService(db_session).get_passation(reservation.id, alice.id)
+    payload = read.model_dump(exclude_none=True)
+
+    assert payload["code_restitution"] == passation.code_restitution
+    assert "code_retrait" not in payload
+
+
+def test_ac_01_3_consulter_passation_anonyme_tiers_inexistante(
+    db_session: Session,
+    bob,
+    item: dict,
+) -> None:
+    service = PassationService(db_session)
+    reservation, _ = _create_reservation_with_passation(
+        db_session,
+        item_id=item["id"],
+        borrower_id=bob.id,
+    )
+
+    with pytest.raises(ForbiddenError):
+        service.get_passation(reservation.id, 999_999)
+    with pytest.raises(NotFoundError):
+        service.get_passation(999_999, bob.id)
+
+
+def test_ac_02_1_valider_retrait_exact_passe_active(
+    db_session: Session,
+    alice,
+    bob,
+    item: dict,
+) -> None:
+    reservation, passation = _create_reservation_with_passation(
+        db_session,
+        item_id=item["id"],
+        borrower_id=bob.id,
+    )
+
+    read = PassationService(db_session).validate_retrait(
+        reservation.id,
+        alice.id,
+        passation.code_retrait,
+    )
+
+    assert read.retrait_valide_at is not None
+    assert reservation.statut == "active"
+    assert read.code_restitution == passation.code_restitution
+    assert read.code_retrait is None
+
+
+def test_ac_02_2_valider_retrait_interdit_non_proprietaire(
+    db_session: Session,
+    bob,
+    item: dict,
+) -> None:
+    reservation, passation = _create_reservation_with_passation(
+        db_session,
+        item_id=item["id"],
+        borrower_id=bob.id,
+    )
+
+    with pytest.raises(ForbiddenError):
+        PassationService(db_session).validate_retrait(
+            reservation.id,
+            bob.id,
+            passation.code_retrait,
+        )
+
+
+def test_ac_02_3_valider_retrait_code_errone_incremente_1_ou_2(
+    db_session: Session,
+    alice,
+    bob,
+    item: dict,
+) -> None:
+    reservation, _ = _create_reservation_with_passation(
+        db_session,
+        item_id=item["id"],
+        borrower_id=bob.id,
+    )
+    service = PassationService(db_session)
+    repository = PassationRepository(db_session)
+
+    for expected_attempts in (1, 2):
+        with pytest.raises(InvalidPassationCodeError):
+            service.validate_retrait(reservation.id, alice.id, "999999")
+
+        passation = repository.get_by_reservation(reservation.id)
+        assert passation is not None
+        assert passation.tentatives_retrait == expected_attempts
+
+
+def test_ac_02_4_verrouiller_retrait_apres_troisieme_echec(
+    db_session: Session,
+    alice,
+    bob,
+    item: dict,
+) -> None:
+    reservation, passation = _create_reservation_with_passation(
+        db_session,
+        item_id=item["id"],
+        borrower_id=bob.id,
+    )
+    service = PassationService(db_session)
+
+    for _ in range(2):
+        with pytest.raises(InvalidPassationCodeError):
+            service.validate_retrait(reservation.id, alice.id, "999999")
+    with pytest.raises(LockedError):
+        service.validate_retrait(reservation.id, alice.id, "999999")
+
+    stored = PassationRepository(db_session).get_by_reservation(reservation.id)
+    assert stored is not None
+    assert stored.tentatives_retrait == 3
+    with pytest.raises(LockedError):
+        service.validate_retrait(
+            reservation.id,
+            alice.id,
+            passation.code_retrait,
+        )
+
+
+def test_ac_03_1_valider_restitution_exacte_terminee(
+    db_session: Session,
+    alice,
+    bob,
+    item: dict,
+) -> None:
+    reservation, passation = _create_reservation_with_passation(
+        db_session,
+        item_id=item["id"],
+        borrower_id=bob.id,
+    )
+    service = PassationService(db_session)
+    service.validate_retrait(reservation.id, alice.id, passation.code_retrait)
+
+    read = service.validate_restitution(
+        reservation.id,
+        bob.id,
+        passation.code_restitution,
+    )
+
+    assert read.restitution_valide_at is not None
+    assert reservation.statut == "terminee"
+
+
+def test_ac_03_2_valider_restitution_interdit_non_emprunteur(
+    db_session: Session,
+    alice,
+    bob,
+    item: dict,
+) -> None:
+    reservation, passation = _create_reservation_with_passation(
+        db_session,
+        item_id=item["id"],
+        borrower_id=bob.id,
+    )
+    service = PassationService(db_session)
+    service.validate_retrait(reservation.id, alice.id, passation.code_retrait)
+
+    with pytest.raises(ForbiddenError):
+        service.validate_restitution(
+            reservation.id,
+            alice.id,
+            passation.code_restitution,
+        )
+
+
+def test_ac_03_3_refuser_restitution_hors_statut_active(
+    db_session: Session,
+    bob,
+    item: dict,
+) -> None:
+    reservation, passation = _create_reservation_with_passation(
+        db_session,
+        item_id=item["id"],
+        borrower_id=bob.id,
+        statut="terminee",
+    )
+
+    with pytest.raises(ConflictError):
+        PassationService(db_session).validate_restitution(
+            reservation.id,
+            bob.id,
+            passation.code_restitution,
+        )
+
+
+def test_ac_03_4_verrouiller_restitution_apres_troisieme_echec(
+    db_session: Session,
+    alice,
+    bob,
+    item: dict,
+) -> None:
+    reservation, passation = _create_reservation_with_passation(
+        db_session,
+        item_id=item["id"],
+        borrower_id=bob.id,
+    )
+    service = PassationService(db_session)
+    service.validate_retrait(reservation.id, alice.id, passation.code_retrait)
+
+    for _ in range(2):
+        with pytest.raises(InvalidPassationCodeError):
+            service.validate_restitution(reservation.id, bob.id, "999999")
+    with pytest.raises(LockedError):
+        service.validate_restitution(reservation.id, bob.id, "999999")
+
+    stored = PassationRepository(db_session).get_by_reservation(reservation.id)
+    assert stored is not None
+    assert stored.tentatives_restitution == 3
+    with pytest.raises(LockedError):
+        service.validate_restitution(
+            reservation.id,
+            bob.id,
+            passation.code_restitution,
+        )
+    assert reservation.statut == "active"
+    assert stored.restitution_valide_at is None
