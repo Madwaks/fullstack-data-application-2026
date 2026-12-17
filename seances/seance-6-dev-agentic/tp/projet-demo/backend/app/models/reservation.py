@@ -9,6 +9,7 @@ from app.models.base import Base
 if TYPE_CHECKING:
     from app.models.avis import Avis
     from app.models.item import Item
+    from app.models.passation import PassationPin
     from app.models.user import User
 
 
@@ -45,4 +46,10 @@ class Reservation(Base):
         back_populates="reservation",
         cascade="all, delete-orphan",
         passive_deletes=True,
+    )
+    passation_pin: Mapped["PassationPin | None"] = relationship(
+        back_populates="reservation",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        uselist=False,
     )
