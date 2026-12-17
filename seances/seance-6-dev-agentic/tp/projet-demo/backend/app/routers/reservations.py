@@ -1,10 +1,61 @@
 from fastapi import APIRouter, Path, Query, status
 
 from app.api.deps import CurrentUser, DbSession
+from app.schemas.passation import PassationCodePayload, PassationRead
 from app.schemas.reservation import ReservationCreate, ReservationRead, ReservationUpdate
+from app.services.passation import PassationService
 from app.services.reservation import ReservationService
 
 router = APIRouter(prefix="/reservations", tags=["reservations"])
+
+
+@router.get(
+    "/{reservation_id}/passation",
+    response_model=PassationRead,
+    response_model_exclude_none=True,
+)
+def get_passation(
+    db: DbSession,
+    current_user: CurrentUser,
+    reservation_id: int = Path(ge=1),
+) -> PassationRead:
+    return PassationService(db).get_passation(reservation_id, current_user.id)
+
+
+@router.post(
+    "/{reservation_id}/passation/retrait",
+    response_model=PassationRead,
+    response_model_exclude_none=True,
+)
+def validate_retrait(
+    payload: PassationCodePayload,
+    db: DbSession,
+    current_user: CurrentUser,
+    reservation_id: int = Path(ge=1),
+) -> PassationRead:
+    return PassationService(db).validate_retrait(
+        reservation_id,
+        current_user.id,
+        payload.code,
+    )
+
+
+@router.post(
+    "/{reservation_id}/passation/restitution",
+    response_model=PassationRead,
+    response_model_exclude_none=True,
+)
+def validate_restitution(
+    payload: PassationCodePayload,
+    db: DbSession,
+    current_user: CurrentUser,
+    reservation_id: int = Path(ge=1),
+) -> PassationRead:
+    return PassationService(db).validate_restitution(
+        reservation_id,
+        current_user.id,
+        payload.code,
+    )
 
 
 @router.post("", response_model=ReservationRead, status_code=status.HTTP_201_CREATED)

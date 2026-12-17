@@ -1,6 +1,7 @@
 from datetime import date
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import Session
 
@@ -17,6 +18,19 @@ from app.repositories.passation import PassationRepository
 from app.repositories.reservation import ReservationRepository
 from app.schemas.reservation import ReservationCreate
 from app.services.passation import PassationService
+
+
+def _create_http_reservation(client_bob: TestClient, item: dict) -> int:
+    response = client_bob.post(
+        "/reservations",
+        json={
+            "item_id": item["id"],
+            "date_debut": "2026-10-10",
+            "date_fin": "2026-10-12",
+        },
+    )
+    assert response.status_code == 201
+    return response.json()["id"]
 
 
 def _create_reservation_with_passation(
@@ -364,3 +378,102 @@ def test_ac_03_4_verrouiller_restitution_apres_troisieme_echec(
         )
     assert reservation.statut == "active"
     assert stored.restitution_valide_at is None
+
+
+def test_ac_01_1_api_emprunteur_absence_du_code_restitution(
+    client_bob: TestClient,
+    item: dict,
+) -> None:
+    reservation_id = _create_http_reservation(client_bob, item)
+
+    response = client_bob.get(f"/reservations/{reservation_id}/passation")
+
+    assert response.status_code == 200
+    assert len(response.json()["code_retrait"]) == 6
+    assert "code_restitution" not in response.json()
+
+
+def test_ac_01_2_api_preteur_absence_du_code_retrait(
+    client_alice: TestClient,
+    client_bob: TestClient,
+    item: dict,
+) -> None:
+    reservation_id = _create_http_reservation(client_bob, item)
+
+    response = client_alice.get(f"/reservations/{reservation_id}/passation")
+
+    assert response.status_code == 200
+    assert len(response.json()["code_restitution"]) == 6
+    assert "code_retrait" not in response.json()
+
+
+def test_ac_api_passation_refuse_les_sans_authentification(
+    client: TestClient,
+    client_bob: TestClient,
+    item: dict,
+) -> None:
+    reservation_id = _create_http_reservation(client_bob, item)
+
+    get_response = client.get(f"/reservations/{reservation_id}/passation")
+    retrait_response = client.post(
+        f"/reservations/{reservation_id}/passation/retrait",
+        json={"code": "123456"},
+    )
+    restitution_response = client.post(
+        f"/reservations/{reservation_id}/passation/restitution",
+        json={"code": "123456"},
+    )
+
+    assert get_response.status_code == 401
+    assert retrait_response.status_code == 401
+    assert restitution_response.status_code == 401
+
+
+def test_ac_api_passation_validation_retourne_200_et_masque_le_code_adverse(
+    client_alice: TestClient,
+    client_bob: TestClient,
+    item: dict,
+) -> None:
+    reservation_id = _create_http_reservation(client_bob, item)
+    borrower_passation = client_bob.get(
+        f"/reservations/{reservation_id}/passation"
+    ).json()
+    owner_passation = client_alice.get(
+        f"/reservations/{reservation_id}/passation"
+    ).json()
+
+    retrait_response = client_alice.post(
+        f"/reservations/{reservation_id}/passation/retrait",
+        json={"code": borrower_passation["code_retrait"]},
+    )
+    assert retrait_response.status_code == 200
+    assert "code_retrait" not in retrait_response.json()
+    assert "code_restitution" in retrait_response.json()
+
+    restitution_response = client_bob.post(
+        f"/reservations/{reservation_id}/passation/restitution",
+        json={"code": owner_passation["code_restitution"]},
+    )
+    assert restitution_response.status_code == 200
+    assert "code_restitution" not in restitution_response.json()
+    assert "code_retrait" in restitution_response.json()
+
+
+def test_ac_api_passation_code_invalide_renvoie_400_et_verrouille_423(
+    client_alice: TestClient,
+    client_bob: TestClient,
+    db_session: Session,
+    item: dict,
+) -> None:
+    reservation_id = _create_http_reservation(client_bob, item)
+
+    for expected_status in (400, 400, 423):
+        response = client_alice.post(
+            f"/reservations/{reservation_id}/passation/retrait",
+            json={"code": "999999"},
+        )
+        assert response.status_code == expected_status
+
+    passation = PassationRepository(db_session).get_by_reservation(reservation_id)
+    assert passation is not None
+    assert passation.tentatives_retrait == 3
