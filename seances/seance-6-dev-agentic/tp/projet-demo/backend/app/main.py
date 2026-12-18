@@ -11,6 +11,7 @@ from app.core.exceptions import (
     NotFoundError,
 )
 from app.routers.avis import router as avis_router
+from app.routers.etats_des_lieux import router as etats_des_lieux_router
 from app.routers.items import router as items_router
 from app.routers.prolongations import router as prolongations_router
 from app.routers.reservations import router as reservations_router
@@ -59,3 +60,4 @@ app.include_router(reservations_router)
 app.include_router(prolongations_router)
 app.include_router(auth_router)
 app.include_router(avis_router)
+app.include_router(etats_des_lieux_router)

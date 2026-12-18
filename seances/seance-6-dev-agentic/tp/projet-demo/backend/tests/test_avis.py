@@ -311,6 +311,29 @@ def test_ac_02_4_deposer_avis_reservation_non_terminee(
     assert AvisRepository(db_session).get_by_reservation(reservation.id) is None
 
 
+def test_ac_03_1_aucun_avis_tant_que_litige_ouvert(
+    db_session: Session,
+    bob: User,
+    item: dict,
+) -> None:
+    reservation = _create_avis_test_reservation(
+        db_session,
+        item_id=item["id"],
+        borrower_id=bob.id,
+        day=10,
+        statut="litige",
+    )
+
+    with pytest.raises(ConflictError):
+        AvisService(db_session).create_avis(
+            reservation.id,
+            AvisCreate(note=5, commentaire="Avis pendant le litige"),
+            bob.id,
+        )
+
+    assert AvisRepository(db_session).get_by_reservation(reservation.id) is None
+
+
 def test_ac_02_5_refuser_second_avis_sans_modifier_le_premier(
     db_session: Session,
     bob: User,
@@ -428,6 +451,12 @@ def test_ac_01_1_cloture_permet_deposer_avis(
         day=10,
         statut="active",
     )
+
+    etats = client_bob.get(
+        f"/reservations/{reservation.id}/etats-des-lieux"
+    )
+    assert etats.status_code == 200
+    assert etats.json() == {"depart": None, "retour": None}
 
     completed = client_alice.post(
         f"/reservations/{reservation.id}/terminer"
