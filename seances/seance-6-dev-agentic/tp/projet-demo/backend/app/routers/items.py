@@ -23,8 +23,15 @@ def list_items(
     limit: int = Query(default=20, ge=1, le=100),
     q: str | None = None,
     disponible: bool | None = None,
+    owner_id: int | None = Query(default=None, ge=1),
 ) -> list[ItemRead]:
-    return ItemService(db).list_items(skip=skip, limit=limit, q=q, disponible=disponible)
+    return ItemService(db).list_items(
+        skip=skip,
+        limit=limit,
+        q=q,
+        disponible=disponible,
+        owner_id=owner_id,
+    )
 
 
 @router.get("/{item_id}", response_model=ItemRead)

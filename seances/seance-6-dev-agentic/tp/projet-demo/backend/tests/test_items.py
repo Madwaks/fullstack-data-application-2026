@@ -141,6 +141,44 @@ def test_list_items_filtre_par_owner_id(
     assert ItemService(db_session).list_items(owner_id=alice.id) == [alice_item]
 
 
+def test_list_items_filtre_par_owner_id_api(
+    client: TestClient,
+    client_alice: TestClient,
+    client_bob: TestClient,
+    alice: User,
+    bob: User,
+) -> None:
+    alice_item = client_alice.post(
+        "/items",
+        json={
+            "titre": "Objet Alice API",
+            "tarif_jour": 12.0,
+            "disponible": True,
+        },
+    )
+    bob_item = client_bob.post(
+        "/items",
+        json={
+            "titre": "Objet Bob API",
+            "tarif_jour": 15.0,
+            "disponible": True,
+        },
+    )
+    assert alice_item.status_code == 201
+    assert bob_item.status_code == 201
+
+    filtered = client.get(f"/items?owner_id={alice.id}")
+    assert filtered.status_code == 200
+    assert [entry["id"] for entry in filtered.json()] == [alice_item.json()["id"]]
+
+    unfiltered = client.get("/items")
+    assert unfiltered.status_code == 200
+    listed_ids = {entry["id"] for entry in unfiltered.json()}
+    assert alice_item.json()["id"] in listed_ids
+    assert bob_item.json()["id"] in listed_ids
+    assert client.get("/items?owner_id=0").status_code == 422
+
+
 def test_get_item(client: TestClient, item: dict) -> None:
     item_id = item["id"]
 
