@@ -17,11 +17,27 @@
 {% if request.query_params.get("avis") == "ok" %}
   <p class="alerte alerte-succes">Avis déposé avec succès.</p>
 {% endif %}
+{% if request.query_params.get("prolongation") == "ok" %}
+  <p class="alerte alerte-succes">Demande de prolongation envoyée.</p>
+{% elif request.query_params.get("prolongation") == "acceptee" %}
+  <p class="alerte alerte-succes">Prolongation acceptée.</p>
+{% elif request.query_params.get("prolongation") == "refusee" %}
+  <p class="alerte alerte-succes">Prolongation refusée.</p>
+{% endif %}
 {% if request.query_params.get("etat_des_lieux") == "ok" %}
   <p class="alerte alerte-succes">État des lieux enregistré.</p>
 {% endif %}
 {% if erreur_globale %}
   <p class="alerte alerte-erreur">{{ erreur_globale }}</p>
+{% endif %}
+{% if erreurs_prolongation %}
+  <div class="alerte alerte-erreur" role="alert">
+    <ul>
+      {% for err in erreurs_prolongation %}
+        <li>{{ err }}</li>
+      {% endfor %}
+    </ul>
+  </div>
 {% endif %}
 {% if erreurs_etat_des_lieux %}
   <div class="alerte alerte-erreur">
@@ -102,6 +118,88 @@
   <p>Aucune réservation sur cet objet.</p>
 {% endif %}
 
+{% if current_user_id %}
+  {% set prolongations_par_reservation = prolongations_par_reservation|default({}) %}
+  {% set mes_reservations = reservations|selectattr("borrower_id", "equalto", current_user_id)|list %}
+  {% if current_user_id == item.owner.id or mes_reservations %}
+    <hr>
+    <h2>Prolongation de prêt</h2>
+    {% for r in reservations %}
+      {% set est_emprunteur = current_user_id == r.borrower_id %}
+      {% set est_preteur = current_user_id == item.owner.id %}
+      {% if est_emprunteur or est_preteur %}
+        {% set demandes = prolongations_par_reservation.get(r.id, []) %}
+        {% set demandes_en_attente = demandes|selectattr("statut", "equalto", "en_attente")|list %}
+        <section aria-labelledby="titre-prolongation-{{ r.id }}">
+          <h3 id="titre-prolongation-{{ r.id }}">Réservation #{{ r.id }}</h3>
+
+          {% if est_emprunteur and r.statut == "active" and not demandes_en_attente %}
+            <form method="post" action="/reservations/{{ r.id }}/prolongations">
+              <input type="hidden" name="item_id" value="{{ item.id }}">
+              <label for="nouvelle-date-fin-{{ r.id }}">Nouvelle date de fin :</label>
+              <input
+                type="date"
+                id="nouvelle-date-fin-{{ r.id }}"
+                name="nouvelle_date_fin"
+                value="{{ saisie_prolongation.nouvelle_date_fin if saisie_prolongation else '' }}"
+                required
+              >
+              <label for="motif-prolongation-{{ r.id }}">Motif :</label>
+              <textarea
+                id="motif-prolongation-{{ r.id }}"
+                name="motif"
+                maxlength="500"
+                required
+              >{{ saisie_prolongation.motif if saisie_prolongation else "" }}</textarea>
+              <button type="submit">Demander une prolongation</button>
+            </form>
+          {% elif est_emprunteur and r.statut == "active" %}
+            <p>Une demande de prolongation est déjà en attente.</p>
+          {% endif %}
+
+          {% if demandes %}
+            <h4>Historique des demandes</h4>
+            <ul>
+              {% for p in demandes %}
+                <li>
+                  <p>
+                    Du {{ p.ancienne_date_fin }} au {{ p.nouvelle_date_fin }}
+                    — {{ p.statut }}
+                  </p>
+                  <p>Motif : {{ p.motif }}</p>
+                  <p>
+                    Total avant : {{ p.total_avant }} € —
+                    total proposé : {{ p.total_propose }} €
+                  </p>
+                  {% if est_preteur and r.statut == "active" and p.statut == "en_attente" %}
+                    <form
+                      method="post"
+                      action="/prolongations/{{ p.id }}/accepter"
+                      style="display:inline;"
+                    >
+                      <input type="hidden" name="item_id" value="{{ item.id }}">
+                      <button type="submit">Accepter</button>
+                    </form>
+                    <form
+                      method="post"
+                      action="/prolongations/{{ p.id }}/refuser"
+                      style="display:inline;"
+                    >
+                      <input type="hidden" name="item_id" value="{{ item.id }}">
+                      <button type="submit">Refuser</button>
+                    </form>
+                  {% endif %}
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p>Aucune demande de prolongation.</p>
+          {% endif %}
+        </section>
+      {% endif %}
+    {% endfor %}
+  {% endif %}
+{% endif %}
 {% set etats_des_lieux_section = namespace(visible=false) %}
 {% if current_user_id %}
   {% for r in reservations %}

@@ -4,14 +4,28 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.deps import DbSession
-from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
+from app.core.exceptions import (
+    ConflictError,
+    ForbiddenError,
+    InvalidInputError,
+    NotFoundError,
+)
 from app.routers.avis import router as avis_router
 from app.routers.etats_des_lieux import router as etats_des_lieux_router
 from app.routers.items import router as items_router
+from app.routers.prolongations import router as prolongations_router
 from app.routers.reservations import router as reservations_router
 from app.routers.auth import router as auth_router
 
 app = FastAPI(title="GearShare API")
+
+
+@app.exception_handler(InvalidInputError)
+async def invalid_input_handler(_: Request, exc: InvalidInputError) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        content={"detail": exc.message},
+    )
 
 
 @app.exception_handler(NotFoundError)
@@ -43,6 +57,7 @@ def health(db: DbSession) -> dict[str, str]:
 
 app.include_router(items_router)
 app.include_router(reservations_router)
+app.include_router(prolongations_router)
 app.include_router(auth_router)
 app.include_router(avis_router)
 app.include_router(etats_des_lieux_router)

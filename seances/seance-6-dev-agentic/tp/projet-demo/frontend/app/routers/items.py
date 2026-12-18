@@ -1,5 +1,5 @@
 
-from typing import Annotated, Optional
+from typing import Annotated, Any, Optional
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
@@ -26,12 +26,13 @@ def new_item_page(request: Request, token: TokenDep):
 def load_item_detail_context(
     item_id: int,
     token: str | None,
-) -> dict:
+) -> dict[str, Any]:
     item = api_client.get_item(item_id)
     avis = api_client.get_item_avis(item_id)
     reservations = []
     current_user_id = None
     etats_des_lieux = {}
+    prolongations_par_reservation = {}
 
     if token:
         try:
@@ -44,21 +45,30 @@ def load_item_detail_context(
                 reservations = api_client.list_item_reservations(
                     item_id, token=token
                 )
+                owner_id = item["owner"]["id"]
                 for reservation in reservations:
-                    is_owner = current_user_id == item["owner"]["id"]
+                    is_owner = current_user_id == owner_id
                     is_borrower = current_user_id == reservation["borrower_id"]
-                    if is_owner or is_borrower:
-                        etats_des_lieux[reservation["id"]] = (
-                            api_client.get_etats_des_lieux(
-                                reservation["id"],
-                                token=token,
-                            )
+                    if not (is_owner or is_borrower):
+                        continue
+                    etats_des_lieux[reservation["id"]] = (
+                        api_client.get_etats_des_lieux(
+                            reservation["id"],
+                            token=token,
                         )
+                    )
+                    prolongations_par_reservation[reservation["id"]] = (
+                        api_client.list_prolongations(
+                            reservation["id"],
+                            token=token,
+                        )
+                    )
             except ApiError as exc:
                 if exc.status_code != 401:
                     raise
                 reservations = []
                 etats_des_lieux = {}
+                prolongations_par_reservation = {}
                 current_user_id = None
 
     avis_reservation_ids = {
@@ -71,6 +81,7 @@ def load_item_detail_context(
         "reservations": reservations,
         "current_user_id": current_user_id,
         "etats_des_lieux": etats_des_lieux,
+        "prolongations_par_reservation": prolongations_par_reservation,
     }
 
 

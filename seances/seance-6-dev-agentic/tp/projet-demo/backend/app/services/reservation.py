@@ -1,6 +1,7 @@
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
+from app.models.item import Item
 from app.models.reservation import Reservation
 from app.repositories.item import ItemRepository
 from app.repositories.reservation import ReservationRepository
@@ -39,7 +40,7 @@ class ReservationService:
     def create_reservation(
         self, data: ReservationCreate, borrower_id: int
     ) -> Reservation:
-        item = self.item_repo.get(data.item_id)
+        item = self.item_repo.get_for_update(data.item_id)
         if item is None:
             raise NotFoundError(f"Item {data.item_id} introuvable")
 
@@ -61,8 +62,7 @@ class ReservationService:
     def cancel_reservation(
         self, reservation_id: int, user_id: int | None = None
     ) -> Reservation:
-        reservation = self.get_reservation(reservation_id, user_id=user_id)
-        item = self.item_repo.get(reservation.item_id)
+        reservation, item = self._get_reservation_with_locked_item(reservation_id)
 
         if user_id is not None:
             is_borrower = reservation.borrower_id == user_id
@@ -79,11 +79,7 @@ class ReservationService:
     def complete_reservation(
         self, reservation_id: int, user_id: int
     ) -> Reservation:
-        reservation = self.get_reservation(reservation_id)
-        item = self.item_repo.get(reservation.item_id)
-
-        if item is None:
-            raise NotFoundError(f"Objet {reservation.item_id} introuvable")
+        reservation, item = self._get_reservation_with_locked_item(reservation_id)
         if item.owner_id != user_id:
             raise ForbiddenError(
                 "Seul le propriétaire de l'objet peut clôturer cette réservation"
@@ -97,3 +93,20 @@ class ReservationService:
         self.db.flush()
         self.db.refresh(reservation)
         return reservation
+
+    def _get_reservation_with_locked_item(
+        self, reservation_id: int
+    ) -> tuple[Reservation, Item]:
+        reservation = self.repo.get(reservation_id)
+        if reservation is None:
+            raise NotFoundError(f"Réservation {reservation_id} introuvable")
+
+        item = self.item_repo.get_for_update(reservation.item_id)
+        if item is None:
+            raise NotFoundError(f"Objet {reservation.item_id} introuvable")
+
+        reservation = self.repo.get(reservation_id)
+        if reservation is None:
+            raise NotFoundError(f"Réservation {reservation_id} introuvable")
+        self.db.refresh(reservation)
+        return reservation, item
