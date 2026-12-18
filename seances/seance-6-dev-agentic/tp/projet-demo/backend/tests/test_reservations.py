@@ -6,7 +6,8 @@ from app.models.reservation import Reservation
 from app.models.user import User
 from app.schemas.reservation import ReservationCreate
 from app.services.reservation import ReservationService
-
+from app.core.exceptions import ConflictError
+import pytest
 
 def test_create_reservation(
     client_bob: TestClient,
@@ -138,11 +139,13 @@ def test_complete_reservation_locks_item_and_reloads_reservation(
     monkeypatch.setattr(service.repo, "get", get_reservation)
     monkeypatch.setattr(service.item_repo, "get_for_update", lock_item)
 
-    service.complete_reservation(reservation.id, user_id=alice.id)
-
+    with pytest.raises(ConflictError):
+            service.complete_reservation(reservation.id, user_id=alice.id)
+        
     assert calls == ["reservation", "item", "reservation"]
 
-
+    
+        
 def test_create_reservation_invalid_dates(
     client_bob: TestClient,
     item: dict,

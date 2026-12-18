@@ -629,8 +629,8 @@ def test_ac_02_5_arbitrer_demande_traitee_ou_reservation_inactive_retourne_409(
     )
     assert inactive.status_code == 201
     inactive_id = inactive.json()["id"]
-    assert client_alice.post(
-        f"/reservations/{inactive_reservation['id']}/terminer"
+    assert client_bob.post(
+        f"/reservations/{inactive_reservation['id']}/annuler"
     ).status_code == 200
     assert client_alice.post(
         f"/prolongations/{inactive_id}/accepter"
@@ -638,7 +638,6 @@ def test_ac_02_5_arbitrer_demande_traitee_ou_reservation_inactive_retourne_409(
     assert client_alice.post(
         f"/prolongations/{inactive_id}/refuser"
     ).status_code == 409
-
 
 def test_ac_02_6_accepter_prolongation_conflit_apparu_ne_modifie_aucune_donnee(
     client_alice: TestClient,

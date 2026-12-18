@@ -55,7 +55,7 @@ class Reservation(Base):
         back_populates="reservation",
         cascade="all, delete-orphan",
         passive_deletes=True,
-        uselist=False,
+        uselist=False,)
     etats_des_lieux: Mapped[list["EtatDesLieux"]] = relationship(
         back_populates="reservation",
         cascade="all, delete-orphan",
