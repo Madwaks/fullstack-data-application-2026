@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+
+{% block title %}{{ demande.titre }} — Recherche urgente{% endblock %}
+
+{% block content %}
+<p><a href="/demandes">← Toutes les demandes</a></p>
+<h1>{{ demande.titre }}</h1>
+
+{% if erreurs %}
+  <div class="alerte alerte-erreur" role="alert">
+    {% for erreur in erreurs %}
+      <p>{{ erreur }}</p>
+    {% endfor %}
+  </div>
+{% endif %}
+
+{% if request.query_params.get("creation") == "ok" %}
+  <p class="alerte alerte-succes" role="status">Votre demande a été publiée.</p>
+{% elif request.query_params.get("annulation") == "ok" %}
+  <p class="alerte alerte-succes" role="status">Votre demande a été annulée.</p>
+{% elif request.query_params.get("proposition") == "ok" %}
+  <p class="alerte alerte-succes" role="status">Votre proposition a été envoyée.</p>
+{% elif request.query_params.get("acceptation") == "ok" %}
+  <p class="alerte alerte-succes" role="status">La proposition a été acceptée et la réservation créée.</p>
+{% endif %}
+
+<dl>
+  <dt>Statut</dt>
+  <dd>{{ demande.statut }}</dd>
+  <dt>Période</dt>
+  <dd>Du {{ demande.date_debut }} au {{ demande.date_fin }}</dd>
+  <dt>Budget maximal</dt>
+  <dd>{{ demande.budget_max_jour }} €/jour</dd>
+  {% if demande.description %}
+    <dt>Description</dt>
+    <dd>{{ demande.description }}</dd>
+  {% endif %}
+</dl>
+
+{% if peut_annuler %}
+  <form method="post" action="/demandes/{{ demande.id }}/annuler">
+    <button type="submit">Annuler ma demande</button>
+  </form>
+{% endif %}
+
+{% if peut_proposer %}
+  <h2>Proposer un objet</h2>
+  <form method="post" action="/demandes/{{ demande.id }}/propositions">
+    <label for="item-id">Votre objet disponible</label>
+    <select id="item-id" name="item_id" required>
+      {% for item in items_proposables %}
+        <option
+          value="{{ item.id }}"
+          {% if saisie_proposition and saisie_proposition.item_id == item.id %}selected{% endif %}
+        >
+          {{ item.titre }} — {{ item.tarif_jour }} €/jour{% if item.depasse_budget %} — dépasse le budget{% endif %}
+        </option>
+      {% endfor %}
+    </select>
+
+    {% for item in items_proposables %}
+      {% if item.depasse_budget %}
+        <p class="alerte alerte-avertissement" role="note">
+          {{ item.titre }} coûte {{ item.tarif_jour }} €/jour, au-dessus du budget de
+          {{ demande.budget_max_jour }} €/jour. La proposition reste possible.
+        </p>
+      {% endif %}
+    {% endfor %}
+
+    <label for="message">Message (facultatif)</label>
+    <textarea id="message" name="message">{{ saisie_proposition.message if saisie_proposition else '' }}</textarea>
+    <button type="submit">Envoyer la proposition</button>
+  </form>
+{% elif demande.statut == "ouverte" and not est_demandeur %}
+  <p>Vous n’avez aucun objet disponible à proposer pour le moment.</p>
+{% endif %}
+
+<h2>Propositions</h2>
+{% if demande.propositions %}
+  <ul>
+    {% for proposition in demande.propositions %}
+      <li>
+        <h3>{{ proposition.item.titre }}</h3>
+        <p>Prêté par {{ proposition.item.owner.display_name }}</p>
+        <p>Tarif actuel : {{ proposition.item.tarif_jour }} €/jour</p>
+        <p>Statut : {{ proposition.statut }}</p>
+        {% if proposition.message %}
+          <p>Message : {{ proposition.message }}</p>
+        {% endif %}
+        {% if est_demandeur and demande.statut == "ouverte" and proposition.statut == "en_attente" %}
+          <form method="post" action="/propositions/{{ proposition.id }}/accepter">
+            <input type="hidden" name="demande_id" value="{{ demande.id }}">
+            <button type="submit">Accepter et réserver</button>
+          </form>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p>Aucune proposition pour le moment.</p>
+{% endif %}
+{% endblock %}

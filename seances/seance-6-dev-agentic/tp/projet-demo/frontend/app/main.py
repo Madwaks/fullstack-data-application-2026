@@ -36,7 +36,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api_client import ApiError
 from app.deps import safe_redirect_target
-from app.routers import auth, items, reservations
+from app.routers import auth, demandes, items, reservations
 from app.templating import BASE_DIR, templates
 
 app = FastAPI(title="GearShare — Frontend")
@@ -45,6 +45,7 @@ app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 app.include_router(auth.router)
 app.include_router(items.router)
 app.include_router(reservations.router)
+app.include_router(demandes.router)
 
 
 @app.get("/")

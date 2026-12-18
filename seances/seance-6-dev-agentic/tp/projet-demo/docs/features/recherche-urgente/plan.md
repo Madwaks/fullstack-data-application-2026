@@ -4,7 +4,7 @@
 > implémentée, testée et relue sans laisser l'application dans un état incohérent.
 
 **Fiche** : [fiche.md](fiche.md)  
-**Statut** : validé
+**Statut** : livré
 
 ## 1. Rappel du périmètre
 
@@ -252,6 +252,7 @@
   - `frontend/app/routers/demandes.py` (créé).
   - `frontend/app/main.py` (enregistrer le router frontend).
   - `frontend/app/templates/base.html` (lien de navigation).
+  - `frontend/app/static/style.css` (style d'avertissement de dépassement du budget).
   - `frontend/app/templates/demandes/list.html` (créé).
   - `frontend/app/templates/demandes/detail.html` (créé).
   - `frontend/tests/test_demandes_ui.py` (créé).
@@ -353,5 +354,5 @@
 - L'ajout du filtre facultatif `owner_id` à `GET /items` est autorisé et reste prévu à l'étape 2.
 - Aucun snapshot de prix n'est requis pour cette feature : l'offre et l'écran présenteront le
   `tarif_jour` courant de `Item`.
-- L'étape 1 est appliquée et vérifiée ; poursuivre avec l'étape 2 seulement après la revue du
-  présent changement.
+- Les étapes 1 à 5 sont implémentées et les validations prescrites sont réussies : tests UI frontend
+  ciblés et suite complète de tests backend.
