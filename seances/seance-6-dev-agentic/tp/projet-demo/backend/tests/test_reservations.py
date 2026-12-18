@@ -1,6 +1,11 @@
+from datetime import date
+
 from fastapi.testclient import TestClient
 
+from app.models.reservation import Reservation
 from app.models.user import User
+from app.schemas.reservation import ReservationCreate
+from app.services.reservation import ReservationService
 
 
 def test_create_reservation(
@@ -27,6 +32,115 @@ def test_create_reservation(
     assert data["date_debut"] == "2026-10-10"
     assert data["date_fin"] == "2026-10-12"
     assert data["statut"] == "active"
+
+
+def test_create_reservation_verrouille_item_avant_controle_chevauchement(
+    db_session,
+    bob: User,
+    item: dict,
+    monkeypatch,
+) -> None:
+    service = ReservationService(db_session)
+    calls = []
+    original_lock = service.item_repo.get_for_update
+    original_overlap_check = service.repo.has_overlap
+
+    def lock_item(item_id: int):
+        calls.append("lock")
+        return original_lock(item_id)
+
+    def check_overlap(item_id: int, date_debut: date, date_fin: date) -> bool:
+        calls.append("overlap")
+        return original_overlap_check(item_id, date_debut, date_fin)
+
+    monkeypatch.setattr(service.item_repo, "get_for_update", lock_item)
+    monkeypatch.setattr(service.repo, "has_overlap", check_overlap)
+
+    service.create_reservation(
+        ReservationCreate(
+            item_id=item["id"],
+            date_debut=date(2027, 1, 10),
+            date_fin=date(2027, 1, 12),
+        ),
+        borrower_id=bob.id,
+    )
+
+    assert calls == ["lock", "overlap"]
+
+
+def test_cancel_reservation_locks_item_and_reloads_reservation(
+    db_session,
+    bob: User,
+    item: dict,
+    monkeypatch,
+) -> None:
+    reservation = Reservation(
+        item_id=item["id"],
+        borrower_id=bob.id,
+        date_debut=date(2027, 1, 10),
+        date_fin=date(2027, 1, 12),
+        statut="active",
+    )
+    db_session.add(reservation)
+    db_session.flush()
+
+    service = ReservationService(db_session)
+    calls = []
+    original_get = service.repo.get
+    original_lock = service.item_repo.get_for_update
+
+    def get_reservation(reservation_id: int):
+        calls.append("reservation")
+        return original_get(reservation_id)
+
+    def lock_item(item_id: int):
+        calls.append("item")
+        return original_lock(item_id)
+
+    monkeypatch.setattr(service.repo, "get", get_reservation)
+    monkeypatch.setattr(service.item_repo, "get_for_update", lock_item)
+
+    service.cancel_reservation(reservation.id, user_id=bob.id)
+
+    assert calls == ["reservation", "item", "reservation"]
+
+
+def test_complete_reservation_locks_item_and_reloads_reservation(
+    db_session,
+    alice: User,
+    bob: User,
+    item: dict,
+    monkeypatch,
+) -> None:
+    reservation = Reservation(
+        item_id=item["id"],
+        borrower_id=bob.id,
+        date_debut=date(2027, 1, 10),
+        date_fin=date(2027, 1, 12),
+        statut="active",
+    )
+    db_session.add(reservation)
+    db_session.flush()
+
+    service = ReservationService(db_session)
+    calls = []
+    original_get = service.repo.get
+    original_lock = service.item_repo.get_for_update
+
+    def get_reservation(reservation_id: int):
+        calls.append("reservation")
+        return original_get(reservation_id)
+
+    def lock_item(item_id: int):
+        calls.append("item")
+        return original_lock(item_id)
+
+    monkeypatch.setattr(service.repo, "get", get_reservation)
+    monkeypatch.setattr(service.item_repo, "get_for_update", lock_item)
+
+    service.complete_reservation(reservation.id, user_id=alice.id)
+
+    assert calls == ["reservation", "item", "reservation"]
 
 
 def test_create_reservation_invalid_dates(
@@ -292,9 +406,15 @@ def test_ac_01_1_refuser_cloture_unilaterale_sans_code_pin(
         },
     )
     assert created.status_code == 201
+    reservation_id = created.json()["id"]
+    etats = client_bob.get(
+        f"/reservations/{reservation_id}/etats-des-lieux"
+    )
+    assert etats.status_code == 200
+    assert etats.json() == {"depart": None, "retour": None}
 
     response = client_alice.post(
-        f"/reservations/{created.json()['id']}/terminer"
+        f"/reservations/{reservation_id}/terminer"
     )
 
     assert response.status_code == 409

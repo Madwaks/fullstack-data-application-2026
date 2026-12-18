@@ -4,6 +4,10 @@ class DomainError(Exception):
         super().__init__(message)
 
 
+class InvalidInputError(DomainError):
+    """Donnée métier invalide."""
+
+
 class NotFoundError(DomainError):
     """Ressource introuvable."""
 

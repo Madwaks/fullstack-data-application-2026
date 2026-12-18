@@ -8,6 +8,7 @@ from app.models.base import Base
 
 if TYPE_CHECKING:
     from app.models.avis import Avis
+    from app.models.etat_des_lieux import EtatDesLieux
     from app.models.item import Item
     from app.models.passation import PassationPin
     from app.models.user import User
@@ -17,7 +18,10 @@ class Reservation(Base):
     __tablename__ = "reservations"
     __table_args__ = (
         CheckConstraint("date_fin > date_debut", name="dates_coherentes"),
-        CheckConstraint("statut IN ('active', 'annulee', 'terminee')", name="statut_valide"),
+        CheckConstraint(
+            "statut IN ('active', 'annulee', 'terminee', 'litige')",
+            name="statut_valide",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -52,4 +56,8 @@ class Reservation(Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
         uselist=False,
+    etats_des_lieux: Mapped[list["EtatDesLieux"]] = relationship(
+        back_populates="reservation",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
     )

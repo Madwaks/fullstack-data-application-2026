@@ -42,6 +42,26 @@ class ReservationRepository:
         )
         return self.db.scalar(stmt) is not None
 
+    def has_active_overlap(
+        self,
+        item_id: int,
+        date_debut: date,
+        date_fin: date,
+        *,
+        exclude_reservation_id: int | None = None,
+    ) -> bool:
+        conditions = [
+            Reservation.item_id == item_id,
+            Reservation.statut == "active",
+            Reservation.date_debut < date_fin,
+            Reservation.date_fin > date_debut,
+        ]
+        if exclude_reservation_id is not None:
+            conditions.append(Reservation.id != exclude_reservation_id)
+
+        stmt = select(Reservation.id).where(and_(*conditions))
+        return self.db.scalar(stmt) is not None
+
     def add(self, data: ReservationCreate, borrower_id: int) -> Reservation:
         reservation = Reservation(**data.model_dump(), borrower_id=borrower_id)
         self.db.add(reservation)
