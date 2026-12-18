@@ -1,4 +1,3 @@
-
 from typing import Annotated, Any, Optional
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -29,10 +28,11 @@ def load_item_detail_context(
 ) -> dict[str, Any]:
     item = api_client.get_item(item_id)
     avis = api_client.get_item_avis(item_id)
-    reservations = []
+    reservations: list[dict[str, Any]] = []
     current_user_id = None
-    etats_des_lieux = {}
-    prolongations_par_reservation = {}
+    etats_des_lieux: dict[int, dict[str, Any]] = {}
+    prolongations_par_reservation: dict[int, list[dict[str, Any]]] = {}
+    passations: dict[int, dict[str, Any]] = {}
 
     if token:
         try:
@@ -63,12 +63,20 @@ def load_item_detail_context(
                             token=token,
                         )
                     )
+                    if reservation["statut"] == "active":
+                        passations[reservation["id"]] = (
+                            api_client.get_passation(
+                                reservation["id"],
+                                token=token,
+                            )
+                        )
             except ApiError as exc:
                 if exc.status_code != 401:
                     raise
                 reservations = []
                 etats_des_lieux = {}
                 prolongations_par_reservation = {}
+                passations = {}
                 current_user_id = None
 
     avis_reservation_ids = {
@@ -82,6 +90,7 @@ def load_item_detail_context(
         "current_user_id": current_user_id,
         "etats_des_lieux": etats_des_lieux,
         "prolongations_par_reservation": prolongations_par_reservation,
+        "passations": passations,
     }
 
 
@@ -125,3 +134,6 @@ def item_detail_page(request: Request, item_id: int, token: TokenDep):
         "items/detail.html",
         load_item_detail_context(item_id, token),
     )
+
+
+build_item_detail_context = load_item_detail_context

@@ -6,14 +6,66 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
 
 from app.api_client import ApiError, api_client
-from app.routers.items import build_item_detail_context
 from app.deps import TokenDep, safe_redirect_target
+from app.routers.items import build_item_detail_context
 from app.routers.items import load_item_detail_context
 from app.templating import templates
 
 router = APIRouter()
 
 
+def _submit_passation_code(
+    request: Request,
+    reservation_id: int,
+    item_id: int,
+    code: str,
+    token: str | None,
+    *,
+    retrait: bool,
+):
+    target = safe_redirect_target(f"/items/{item_id}")
+    if not token:
+        return RedirectResponse(
+            f"/connexion?suivant={quote(target, safe='/?=&')}",
+            status_code=303,
+        )
+
+    try:
+        if retrait:
+            api_client.validate_passation_retrait(
+                reservation_id,
+                code,
+                token=token,
+            )
+        else:
+            api_client.validate_passation_restitution(
+                reservation_id,
+                code,
+                token=token,
+            )
+    except ApiError as exc:
+        if exc.status_code == 401:
+            return RedirectResponse(
+                f"/connexion?suivant={quote(target, safe='/?=&')}",
+                status_code=303,
+            )
+        if exc.status_code in (400, 403, 404, 409, 422, 423):
+            context = build_item_detail_context(item_id, token)
+            context["erreur_globale"] = "; ".join(exc.messages())
+            return templates.TemplateResponse(
+                request,
+                "items/detail.html",
+                context,
+                status_code=exc.status_code,
+            )
+        raise
+
+    resultat = "retrait" if retrait else "restitution"
+    return RedirectResponse(
+        f"/items/{item_id}?{resultat}=ok",
+        status_code=303,   
+    )
+  
 def _render_detail_error(
     request: Request,
     item_id: int,
@@ -119,6 +171,42 @@ def complete_reservation_action(
         raise
 
     return RedirectResponse(f"/items/{item_id}?cloture=ok", status_code=303)
+
+
+@router.post("/reservations/{reservation_id}/passation/retrait")
+def validate_passation_retrait_action(
+    request: Request,
+    reservation_id: int,
+    token: TokenDep,
+    item_id: Annotated[int, Form()],
+    code: Annotated[str, Form()],
+):
+    return _submit_passation_code(
+        request,
+        reservation_id,
+        item_id,
+        code,
+        token,
+        retrait=True,
+    )
+
+
+@router.post("/reservations/{reservation_id}/passation/restitution")
+def validate_passation_restitution_action(
+    request: Request,
+    reservation_id: int,
+    token: TokenDep,
+    item_id: Annotated[int, Form()],
+    code: Annotated[str, Form()],
+):
+    return _submit_passation_code(
+        request,
+        reservation_id,
+        item_id,
+        code,
+        token,
+        retrait=False,
+    )
 
 
 @router.post("/reservations/{reservation_id}/avis")

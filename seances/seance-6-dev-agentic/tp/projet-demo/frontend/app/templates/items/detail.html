@@ -11,8 +11,11 @@
 {% if request.query_params.get("annulation") == "ok" %}
   <p class="alerte alerte-succes">Réservation annulée.</p>
 {% endif %}
-{% if request.query_params.get("cloture") == "ok" %}
-  <p class="alerte alerte-succes">Réservation clôturée.</p>
+{% if request.query_params.get("retrait") == "ok" %}
+  <p class="alerte alerte-succes">Retrait confirmé par code PIN.</p>
+{% endif %}
+{% if request.query_params.get("restitution") == "ok" %}
+  <p class="alerte alerte-succes">Restitution confirmée par code PIN.</p>
 {% endif %}
 {% if request.query_params.get("avis") == "ok" %}
   <p class="alerte alerte-succes">Avis déposé avec succès.</p>
@@ -102,12 +105,6 @@
                 <input type="hidden" name="item_id" value="{{ item.id }}">
                 <button type="submit" style="background:#dc2626;">Annuler</button>
               </form>
-              {% if current_user_id == item.owner.id %}
-                <form method="post" action="/reservations/{{ r.id }}/terminer" style="margin:0;">
-                  <input type="hidden" name="item_id" value="{{ item.id }}">
-                  <button type="submit">Confirmer la restitution</button>
-                </form>
-              {% endif %}
             {% endif %}
           </td>
         </tr>
@@ -119,6 +116,71 @@
 {% endif %}
 
 {% if current_user_id %}
+  {% for r in reservations %}
+    {% if r.statut == "active" and passations is defined and r.id in passations %}
+      {% set p = passations[r.id] %}
+      <section aria-labelledby="passation-{{ r.id }}">
+        <h3 id="passation-{{ r.id }}">Passation par code PIN</h3>
+        {% if current_user_id == r.borrower_id %}
+          {% if p.code_retrait is defined %}
+            <p>Votre code de retrait : <strong><code>{{ p.code_retrait }}</code></strong></p>
+          {% endif %}
+          {% if p.retrait_valide_at %}
+            {% if p.tentatives_restitution >= 3 %}
+              <p class="alerte alerte-erreur">Code de restitution verrouillé après 3 tentatives.</p>
+            {% elif p.restitution_valide_at %}
+              <p>Restitution déjà validée.</p>
+            {% else %}
+              <p>Il vous reste {{ 3 - p.tentatives_restitution }} tentative(s) pour valider la restitution.</p>
+              <form method="post" action="/reservations/{{ r.id }}/passation/restitution">
+                <input type="hidden" name="item_id" value="{{ item.id }}">
+                <label for="code-restitution-{{ r.id }}">Code de restitution fourni par le prêteur :</label>
+                <input
+                  type="text"
+                  id="code-restitution-{{ r.id }}"
+                  name="code"
+                  inputmode="numeric"
+                  pattern="[0-9]{6}"
+                  minlength="6"
+                  maxlength="6"
+                  autocomplete="one-time-code"
+                  required
+                >
+                <button type="submit">Confirmer la restitution</button>
+              </form>
+            {% endif %}
+          {% endif %}
+        {% elif current_user_id == item.owner.id %}
+          {% if p.code_restitution is defined %}
+            <p>Votre code de restitution : <strong><code>{{ p.code_restitution }}</code></strong></p>
+          {% endif %}
+          {% if p.retrait_valide_at %}
+            <p>Retrait déjà validé.</p>
+          {% elif p.tentatives_retrait >= 3 %}
+            <p class="alerte alerte-erreur">Code de retrait verrouillé après 3 tentatives.</p>
+          {% else %}
+            <p>Il vous reste {{ 3 - p.tentatives_retrait }} tentative(s) pour valider le retrait.</p>
+            <form method="post" action="/reservations/{{ r.id }}/passation/retrait">
+              <input type="hidden" name="item_id" value="{{ item.id }}">
+              <label for="code-retrait-{{ r.id }}">Code de retrait fourni par l'emprunteur :</label>
+              <input
+                type="text"
+                id="code-retrait-{{ r.id }}"
+                name="code"
+                inputmode="numeric"
+                pattern="[0-9]{6}"
+                minlength="6"
+                maxlength="6"
+                autocomplete="one-time-code"
+                required
+              >
+              <button type="submit">Confirmer le retrait</button>
+            </form>
+          {% endif %}
+        {% endif %}
+      </section>
+     {% endif %}  
+  {% endfor %}
   {% set prolongations_par_reservation = prolongations_par_reservation|default({}) %}
   {% set mes_reservations = reservations|selectattr("borrower_id", "equalto", current_user_id)|list %}
   {% if current_user_id == item.owner.id or mes_reservations %}

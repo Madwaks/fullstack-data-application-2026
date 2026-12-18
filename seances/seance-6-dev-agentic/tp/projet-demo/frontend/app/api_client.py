@@ -136,6 +136,35 @@ class ApiClient:
             "POST", f"/reservations/{reservation_id}/terminer", token=token
         )
 
+    def get_passation(
+        self, reservation_id: int, token: str | None
+    ) -> dict[str, Any]:
+        return self._send(
+            "GET",
+            f"/reservations/{reservation_id}/passation",
+            token=token,
+        )
+
+    def validate_passation_retrait(
+        self, reservation_id: int, code: str, token: str | None
+    ) -> dict[str, Any]:
+        return self._send(
+            "POST",
+            f"/reservations/{reservation_id}/passation/retrait",
+            json={"code": code},
+            token=token,
+        )
+
+    def validate_passation_restitution(
+        self, reservation_id: int, code: str, token: str | None
+    ) -> dict[str, Any]:
+        return self._send(
+            "POST",
+            f"/reservations/{reservation_id}/passation/restitution",
+            json={"code": code},
+            token=token,
+        )
+
     def get_etats_des_lieux(
         self, reservation_id: int, token: str | None
     ) -> dict[str, Any]:
@@ -144,7 +173,7 @@ class ApiClient:
             f"/reservations/{reservation_id}/etats-des-lieux",
             token=token,
         )
-
+     
     def create_etat_des_lieux_depart(
         self,
         reservation_id: int,
@@ -157,7 +186,7 @@ class ApiClient:
             json=data,
             token=token,
         )
-
+      
     def create_etat_des_lieux_retour(
         self,
         reservation_id: int,

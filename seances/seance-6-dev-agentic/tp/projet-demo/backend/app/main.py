@@ -7,6 +7,8 @@ from app.api.deps import DbSession
 from app.core.exceptions import (
     ConflictError,
     ForbiddenError,
+    InvalidPassationCodeError,
+    LockedError,
     InvalidInputError,
     NotFoundError,
 )
@@ -41,6 +43,18 @@ async def conflict_handler(_: Request, exc: ConflictError) -> JSONResponse:
 @app.exception_handler(ForbiddenError)
 async def forbidden_handler(_: Request, exc: ForbiddenError) -> JSONResponse:
     return JSONResponse(status_code=403, content={"detail": exc.message})
+
+
+@app.exception_handler(LockedError)
+async def locked_handler(_: Request, exc: LockedError) -> JSONResponse:
+    return JSONResponse(status_code=423, content={"detail": exc.message})
+
+
+@app.exception_handler(InvalidPassationCodeError)
+async def invalid_passation_code_handler(
+    _: Request, exc: InvalidPassationCodeError
+) -> JSONResponse:
+    return JSONResponse(status_code=400, content={"detail": exc.message})
 
 
 @app.get("/health")

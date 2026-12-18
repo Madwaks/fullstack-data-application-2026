@@ -16,8 +16,10 @@ from app.models.item import Item
 from app.models.reservation import Reservation
 from app.models.user import User
 from app.repositories.avis import AvisRepository
+from app.repositories.passation import PassationRepository
 from app.schemas.avis import AvisCreate
 from app.services.avis import AvisService
+from app.services.passation import PassationService
 
 MIGRATION_PATH = (
     Path(__file__).parents[1]
@@ -441,6 +443,7 @@ def test_ac_01_1_cloture_permet_deposer_avis(
     client_alice: TestClient,
     client_bob: TestClient,
     db_session: Session,
+    alice: User,
     bob: User,
     item: dict,
 ) -> None:
@@ -452,17 +455,21 @@ def test_ac_01_1_cloture_permet_deposer_avis(
         statut="active",
     )
 
-    etats = client_bob.get(
-        f"/reservations/{reservation.id}/etats-des-lieux"
+    passation = PassationRepository(db_session).get_or_create_for_reservation(
+        reservation.id
     )
-    assert etats.status_code == 200
-    assert etats.json() == {"depart": None, "retour": None}
-
-    completed = client_alice.post(
-        f"/reservations/{reservation.id}/terminer"
+    assert passation is not None
+    passation_service = PassationService(db_session)
+    passation_service.validate_retrait(
+        reservation.id,
+        alice.id,
+        passation.code_retrait,
     )
-    assert completed.status_code == 200
-    assert completed.json()["statut"] == "terminee"
+    passation_service.validate_restitution(
+        reservation.id,
+        bob.id,
+        passation.code_restitution,
+    )
 
     response = client_bob.post(
         f"/reservations/{reservation.id}/avis",

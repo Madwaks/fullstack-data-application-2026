@@ -4,6 +4,7 @@ from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 
 from app.models.reservation import Reservation
+from app.repositories.passation import PassationRepository
 from app.schemas.reservation import ReservationCreate
 
 
@@ -65,6 +66,7 @@ class ReservationRepository:
         reservation = Reservation(**data.model_dump(), borrower_id=borrower_id)
         self.db.add(reservation)
         self.db.flush()
+        PassationRepository(self.db).create_for_reservation(reservation.id)
         self.db.refresh(reservation)
         return reservation
 

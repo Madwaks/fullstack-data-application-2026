@@ -392,7 +392,7 @@ def test_patch_cancel_reservation(
     assert resp_not_found.status_code == 404
 
 
-def test_ac_01_1_cloturer_reservation_active_par_proprietaire(
+def test_ac_01_1_refuser_cloture_unilaterale_sans_code_pin(
     client_alice: TestClient,
     client_bob: TestClient,
     item: dict,
@@ -417,8 +417,10 @@ def test_ac_01_1_cloturer_reservation_active_par_proprietaire(
         f"/reservations/{reservation_id}/terminer"
     )
 
-    assert response.status_code == 200
-    assert response.json()["statut"] == "terminee"
+    assert response.status_code == 409
+    assert client_bob.get(
+        f"/reservations/{created.json()['id']}"
+    ).json()["statut"] == "active"
 
 
 def test_ac_01_2_cloturer_reservation_inexistante(
@@ -501,7 +503,7 @@ def test_ac_01_5_refuser_cloture_reservation_annulee_ou_terminee(
     assert response.status_code == 409
     assert client_bob.get(f"/reservations/{cancelled_id}").json()["statut"] == "annulee"
 
-    completed = client_bob.post(
+    active = client_bob.post(
         "/reservations",
         json={
             "item_id": item["id"],
@@ -509,19 +511,16 @@ def test_ac_01_5_refuser_cloture_reservation_annulee_ou_terminee(
             "date_fin": "2026-10-17",
         },
     )
-    assert completed.status_code == 201
-    completed_id = completed.json()["id"]
-    assert client_alice.post(
-        f"/reservations/{completed_id}/terminer"
-    ).status_code == 200
+    assert active.status_code == 201
+    active_id = active.json()["id"]
 
     response = client_alice.post(
-        f"/reservations/{completed_id}/terminer"
+        f"/reservations/{active_id}/terminer"
     )
 
     assert response.status_code == 409
-    assert client_bob.get(f"/reservations/{completed_id}").json()["statut"] == "terminee"
+    assert client_bob.get(f"/reservations/{active_id}").json()["statut"] == "active"
     assert client_alice.patch(
-        f"/reservations/{completed_id}",
+        f"/reservations/{active_id}",
         json={"statut": "terminee"},
     ).status_code == 422

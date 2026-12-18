@@ -18,6 +18,15 @@ class ConflictError(DomainError):
 
 class ForbiddenError(DomainError):
     """Accès refusé."""
-    
+
+
+class LockedError(DomainError):
+    """Passation PIN verrouillée après trop de tentatives."""
+
+
+class InvalidPassationCodeError(DomainError):
+    """Code PIN de passation incorrect."""
+
+
 class EmailAlreadyExistsError(ConflictError):
     """Adresse email déjà utilisée."""
