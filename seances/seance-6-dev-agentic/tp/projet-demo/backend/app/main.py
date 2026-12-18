@@ -6,6 +6,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.api.deps import DbSession
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
 from app.routers.avis import router as avis_router
+from app.routers.etats_des_lieux import router as etats_des_lieux_router
 from app.routers.items import router as items_router
 from app.routers.reservations import router as reservations_router
 from app.routers.auth import router as auth_router
@@ -44,3 +45,4 @@ app.include_router(items_router)
 app.include_router(reservations_router)
 app.include_router(auth_router)
 app.include_router(avis_router)
+app.include_router(etats_des_lieux_router)

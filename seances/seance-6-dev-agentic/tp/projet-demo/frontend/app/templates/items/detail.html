@@ -17,8 +17,20 @@
 {% if request.query_params.get("avis") == "ok" %}
   <p class="alerte alerte-succes">Avis déposé avec succès.</p>
 {% endif %}
+{% if request.query_params.get("etat_des_lieux") == "ok" %}
+  <p class="alerte alerte-succes">État des lieux enregistré.</p>
+{% endif %}
 {% if erreur_globale %}
   <p class="alerte alerte-erreur">{{ erreur_globale }}</p>
+{% endif %}
+{% if erreurs_etat_des_lieux %}
+  <div class="alerte alerte-erreur">
+    <ul>
+      {% for err in erreurs_etat_des_lieux %}
+        <li>{{ err }}</li>
+      {% endfor %}
+    </ul>
+  </div>
 {% endif %}
 
 <h1>{{ item.titre }}</h1>
@@ -90,7 +102,189 @@
   <p>Aucune réservation sur cet objet.</p>
 {% endif %}
 
+{% set etats_des_lieux_section = namespace(visible=false) %}
+{% if current_user_id %}
+  {% for r in reservations %}
+    {% set constats = etats_des_lieux.get(r.id) %}
+    {% set is_owner = current_user_id == item.owner.id %}
+    {% set is_borrower = current_user_id == r.borrower_id %}
+    {% if (is_owner or is_borrower)
+          and constats
+          and (constats.depart or constats.retour
+               or (is_owner and r.statut == "active")) %}
+      {% set etats_des_lieux_section.visible = true %}
+    {% endif %}
+  {% endfor %}
+{% endif %}
+
+{% if etats_des_lieux_section.visible %}
 <hr>
+<h2>État des lieux & suivi du prêt</h2>
+  {% for r in reservations %}
+    {% set constats = etats_des_lieux.get(r.id) %}
+    {% if constats and (current_user_id == item.owner.id or current_user_id == r.borrower_id) %}
+      <section>
+        <h3>Réservation du {{ r.date_debut }} au {{ r.date_fin }}</h3>
+        {% if constats.depart %}
+          <h4>État des lieux de départ</h4>
+          <p><strong>État général :</strong> {{ constats.depart.etat_general }}</p>
+          <p><strong>Accessoires :</strong>
+            {{ constats.depart.accessoires|join(", ") if constats.depart.accessoires else "Aucun" }}
+          </p>
+          {% if constats.depart.observations %}
+            <p><strong>Observations :</strong> {{ constats.depart.observations }}</p>
+          {% endif %}
+        {% endif %}
+
+        {% if constats.retour %}
+          <h4>État des lieux de retour</h4>
+          <p><strong>État général :</strong> {{ constats.retour.etat_general }}</p>
+          <p><strong>Accessoires :</strong>
+            {{ constats.retour.accessoires|join(", ") if constats.retour.accessoires else "Aucun" }}
+          </p>
+          <p><strong>Conforme :</strong> {{ "Oui" if constats.retour.conforme else "Non" }}</p>
+          {% if constats.retour.observations %}
+            <p><strong>Observations :</strong> {{ constats.retour.observations }}</p>
+          {% endif %}
+          {% if constats.retour.motif_litige %}
+            <p><strong>Motif du litige :</strong> {{ constats.retour.motif_litige }}</p>
+          {% endif %}
+          {% if constats.retour.reponse_emprunteur %}
+            <p><strong>Réponse de l’emprunteur :</strong>
+              {{ constats.retour.reponse_emprunteur }}
+            </p>
+          {% endif %}
+        {% endif %}
+
+        {% if current_user_id == item.owner.id
+              and r.statut == "active"
+              and not constats.depart %}
+          {% set saisie_depart = saisie_etat_des_lieux
+            if saisie_etat_des_lieux
+              and saisie_etat_des_lieux.reservation_id == r.id
+              and saisie_etat_des_lieux.type_etape == "depart"
+            else none %}
+          <h4>Enregistrer l’état des lieux de départ</h4>
+          <form method="post" action="/reservations/{{ r.id }}/etats-des-lieux/depart">
+            <input type="hidden" name="item_id" value="{{ item.id }}">
+            <label for="depart-etat-{{ r.id }}">État général :</label>
+            <select id="depart-etat-{{ r.id }}" name="etat_general" required>
+              {% for valeur in ["neuf", "bon", "usure_normale", "endommage"] %}
+                <option value="{{ valeur }}"
+                  {% if saisie_depart and saisie_depart.etat_general == valeur %}selected{% endif %}>
+                  {{ valeur }}
+                </option>
+              {% endfor %}
+            </select>
+            <label for="depart-accessoires-{{ r.id }}">Accessoires inclus (séparés par des virgules) :</label>
+            <input
+              id="depart-accessoires-{{ r.id }}"
+              name="accessoires"
+              value="{{ saisie_depart.accessoires if saisie_depart else '' }}"
+            >
+            <label for="depart-observations-{{ r.id }}">Observations (facultatif) :</label>
+            <textarea id="depart-observations-{{ r.id }}" name="observations" maxlength="500">{{ saisie_depart.observations if saisie_depart else '' }}</textarea>
+            <button type="submit">Enregistrer le départ</button>
+          </form>
+        {% endif %}
+
+        {% if current_user_id == item.owner.id
+              and r.statut == "active"
+              and constats.depart
+              and not constats.retour %}
+          {% set saisie_retour = saisie_etat_des_lieux
+            if saisie_etat_des_lieux
+              and saisie_etat_des_lieux.reservation_id == r.id
+              and saisie_etat_des_lieux.type_etape == "retour"
+            else none %}
+          {% set retour_conforme = saisie_retour.conforme
+            if saisie_retour
+            else true %}
+          <h4>Enregistrer l’état des lieux de retour</h4>
+          <form method="post" action="/reservations/{{ r.id }}/etats-des-lieux/retour">
+            <input type="hidden" name="item_id" value="{{ item.id }}">
+            <label for="retour-etat-{{ r.id }}">État général :</label>
+            <select id="retour-etat-{{ r.id }}" name="etat_general" required>
+              {% for valeur in ["neuf", "bon", "usure_normale", "endommage"] %}
+                <option value="{{ valeur }}"
+                  {% if (saisie_retour and saisie_retour.etat_general == valeur)
+                        or (not saisie_retour and valeur == "bon") %}selected{% endif %}>
+                  {{ valeur }}
+                </option>
+              {% endfor %}
+            </select>
+            <label for="retour-accessoires-{{ r.id }}">Accessoires restitués (séparés par des virgules) :</label>
+            <input
+              id="retour-accessoires-{{ r.id }}"
+              name="accessoires"
+              value="{{ saisie_retour.accessoires if saisie_retour else '' }}"
+            >
+            <label for="retour-observations-{{ r.id }}">Observations (facultatif) :</label>
+            <textarea id="retour-observations-{{ r.id }}" name="observations" maxlength="500">{{ saisie_retour.observations if saisie_retour else '' }}</textarea>
+            <label>
+              <input
+                class="conforme-checkbox"
+                type="checkbox"
+                name="conforme"
+                value="true"
+                {% if retour_conforme %}checked{% endif %}
+              >
+              Conforme
+            </label>
+            <div class="motif-litige-field" {% if retour_conforme %}hidden{% endif %}>
+              <label for="motif-litige-{{ r.id }}">Motif de non-conformité :</label>
+              <textarea
+                id="motif-litige-{{ r.id }}"
+                name="motif_litige"
+                maxlength="500"
+                {% if not retour_conforme %}required{% endif %}
+              >{{ saisie_retour.motif_litige if saisie_retour else '' }}</textarea>
+            </div>
+            <button type="submit">Enregistrer le retour</button>
+          </form>
+        {% endif %}
+
+        {% if current_user_id == r.borrower_id
+              and r.statut == "litige"
+              and constats.retour
+              and not constats.retour.reponse_emprunteur %}
+          {% set saisie_reponse = saisie_etat_des_lieux
+            if saisie_etat_des_lieux
+              and saisie_etat_des_lieux.reservation_id == r.id
+              and saisie_etat_des_lieux.type_etape == "reponse"
+            else none %}
+          <h4>Votre réponse au litige</h4>
+          <form method="post" action="/reservations/{{ r.id }}/litige/reponse">
+            <input type="hidden" name="item_id" value="{{ item.id }}">
+            <label for="reponse-litige-{{ r.id }}">Réponse (500 caractères maximum) :</label>
+            <textarea
+              id="reponse-litige-{{ r.id }}"
+              name="reponse_emprunteur"
+              maxlength="500"
+              required
+            >{{ saisie_reponse.reponse_emprunteur if saisie_reponse else '' }}</textarea>
+            <button type="submit">Envoyer la réponse</button>
+          </form>
+        {% endif %}
+      </section>
+    {% endif %}
+  {% endfor %}
+
+<script>
+  document.querySelectorAll(".conforme-checkbox").forEach((checkbox) => {
+    const motifField = checkbox.form.querySelector(".motif-litige-field");
+    const motif = motifField.querySelector("textarea");
+    const updateMotifRequirement = () => {
+      motifField.hidden = checkbox.checked;
+      motif.required = !checkbox.checked;
+    };
+    checkbox.addEventListener("change", updateMotifRequirement);
+    updateMotifRequirement();
+  });
+</script>
+
+<hr>
+{% endif %}
 
 <h2>Avis</h2>
 {% if avis.nombre_avis %}
