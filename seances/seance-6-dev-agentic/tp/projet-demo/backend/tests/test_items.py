@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.models.item import Item
 from app.models.user import User
 from app.repositories.item import ItemRepository
+from app.services.item import ItemService
 
 
 def test_create_item(client_alice: TestClient) -> None:
@@ -137,6 +138,7 @@ def test_list_items_filtre_par_owner_id(
     assert repository.list(owner_id=alice.id) == [alice_item]
     assert repository.list(owner_id=bob.id) == [bob_item]
     assert repository.list() == [alice_item, bob_item]
+    assert ItemService(db_session).list_items(owner_id=alice.id) == [alice_item]
 
 
 def test_get_item(client: TestClient, item: dict) -> None:
