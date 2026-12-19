@@ -102,7 +102,7 @@ def test_reservation_authorization_matrix(request, role, action, reservation_act
     else:
         assert response.status_code == 200
         if action == "list":
-            assert response.json() == ([] if role == "charlie" else [reservation_active])
+            assert response.json() == ([] if role == "charlie" else [{**reservation_active, "has_review": False}])
 
 
 @pytest.mark.parametrize("role,status", [("anonymous", 401), ("alice", 403), ("bob", 201), ("charlie", 201)])

@@ -42,7 +42,7 @@ def test_annuler_reservation_persiste_statut(client_bob, reservation_active):
     assert response.status_code == 200
     assert response.json() == {**reservation_active, 'statut': 'annulee'}
     assert client_bob.get(path).json() == response.json()
-    assert client_bob.get('/reservations').json() == [response.json()]
+    assert client_bob.get('/reservations').json() == [{**response.json(), "has_review": False}]
 
 
 def test_annuler_deux_fois_renvoie_409(client_bob, reservation_active):

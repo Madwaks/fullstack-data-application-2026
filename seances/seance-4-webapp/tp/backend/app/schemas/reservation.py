@@ -31,3 +31,7 @@ class ReservationRead(BaseModel):
 class ReservationUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     statut: Literal["annulee"]
+
+
+class ReservationListEntry(ReservationRead):
+    has_review: bool
