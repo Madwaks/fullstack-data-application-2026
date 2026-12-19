@@ -65,7 +65,6 @@ def review_loan(request: Request, item_id: int, reservation_id: int, token: Toke
     except ApiError as exc:
         if exc.status_code not in (403, 404, 409, 422):
             raise
-        errors = ["Select a whole number from 1 to 5."] if exc.status_code == 422 else exc.messages()
-        return detail_page(request, item_id, token=token, errors=errors, status_code=exc.status_code,
+        return detail_page(request, item_id, token=token, errors=exc.messages(), status_code=exc.status_code,
                            values={"reservation_id": reservation_id, "commentaire": commentaire})
     return return_to_item(item_id, "Thank you for your review.")

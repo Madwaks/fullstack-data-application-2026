@@ -32,6 +32,21 @@ def test_ac_02_1_create_review_201(client_bob, client_alice, review_path, reserv
         ]
 
 
+def test_review_flag_is_specific_to_each_loan(client_alice, client_bob, review_path, reservation_active):
+    second = client_bob.post("/reservations", json={
+        "item_id": reservation_active["item_id"], "date_debut": "2026-10-01", "date_fin": "2026-10-03",
+    })
+    assert second.status_code == 201
+    second_id = second.json()["id"]
+    assert client_alice.post(f"/reservations/{second_id}/complete").status_code == 200
+    assert client_bob.post(review_path, json={"note": 4}).status_code == 201
+    for actor in (client_alice, client_bob):
+        loans = actor.get("/reservations").json()
+        assert {r["id"]: r["has_review"] for r in loans} == {
+            reservation_active["id"]: True, second_id: False,
+        }
+
+
 def test_ac_02_2_anonymous_review_401(client, review_path, db):
     assert client.post(review_path, json={"note": 5}).status_code == 401
     assert saved_reviews(db) == []
@@ -71,6 +86,14 @@ def test_ac_02_6_invalid_rating_422(client_bob, review_path, note, db):
 def test_review_payload_validation(client_bob, review_path, payload, db):
     assert client_bob.post(review_path, json=payload).status_code == 422
     assert saved_reviews(db) == []
+
+
+def test_invalid_comment_rejected_before_insert(client_bob, review_path, db):
+    response = client_bob.post(review_path, json={"note": 4, "commentaire": "a\x00b"})
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "commentaire"]
+    assert saved_reviews(db) == []
+    assert client_bob.post(review_path, json={"note": 4, "commentaire": "Très bien\n谢谢"}).status_code == 201
 
 
 def test_ac_02_7_missing_reservation_404(client_bob, db):

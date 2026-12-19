@@ -1,10 +1,36 @@
 import unittest
+from html.parser import HTMLParser
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
 from app.api_client import ApiError, api_client
 from app.main import app
+
+
+class LoanForms(HTMLParser):
+    """Read the form actions and controls rendered on an item page."""
+
+    def __init__(self, html):
+        super().__init__()
+        self.forms = {}
+        self.current = None
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "form":
+            self.current = {**attrs, "scores": []}
+            self.forms[attrs["action"]] = self.current
+        elif self.current is not None:
+            if tag in ("select", "textarea"):
+                self.current[tag] = attrs["name"]
+            elif tag == "option" and attrs.get("value"):
+                self.current["scores"].append(attrs["value"])
+
+    def handle_endtag(self, tag):
+        if tag == "form":
+            self.current = None
 
 
 class LoanTests(unittest.TestCase):
@@ -40,7 +66,9 @@ class LoanTests(unittest.TestCase):
                 self.item.update(review_count=count, rating_average=average)
                 page = self.client.get("/items/7")
                 self.assertEqual(page.status_code, 200)
-                self.assertIn(text, page.text)
+                self.assertIn(f"<p>{text}</p>", page.text)
+                if not count:
+                    self.assertNotIn("Lender rating:", page.text)
                 self.assertNotIn("Complete loan", page.text)
                 self.assertNotIn("Leave a review", page.text)
         self.me.assert_not_called()
@@ -64,6 +92,14 @@ class LoanTests(unittest.TestCase):
                 self.assertEqual(page.status_code, 200)
                 self.assertEqual("Complete loan" in page.text, complete)
                 self.assertEqual("Leave a review" in page.text, review)
+                forms = LoanForms(page.text).forms
+                self.assertEqual(self.path + "/complete" in forms, complete)
+                self.assertEqual(self.path + "/avis" in forms, review)
+                if review:
+                    form = forms[self.path + "/avis"]
+                    self.assertEqual(form["select"], "note")
+                    self.assertEqual(form["textarea"], "commentaire")
+                    self.assertEqual(form["scores"], ["1", "2", "3", "4", "5"])
                 self.assertEqual("Cancel reservation" in page.text, status == "active")
                 self.assertEqual("Completed" in page.text, status == "terminee")
                 self.assertEqual("Review submitted" in page.text, reviewed)
@@ -73,12 +109,18 @@ class LoanTests(unittest.TestCase):
     def test_authenticated_actions_forward_token_and_redirect(self):
         self.client.cookies.set("access_token", "token")
         send = self.mock_api("_request", return_value={})
-        response = self.client.post(self.path + "/complete")
+        self.me.return_value = {"id": 1}
+        form = LoanForms(self.client.get("/items/7").text).forms[self.path + "/complete"]
+        response = self.client.request(form["method"], form["action"])
         self.assertEqual(response.status_code, 303)
         self.assertTrue(response.headers["location"].startswith("/items/7?"))
         send.assert_called_once_with("POST", "/reservations/9/complete", token="token")
+        self.me.return_value = {"id": 2}
+        self.loan["statut"] = "terminee"
+        form = LoanForms(self.client.get("/items/7").text).forms[self.path + "/avis"]
         for comment in ["", "Helpful"]:
-            response = self.client.post(self.path + "/avis", data={"note": "5", "commentaire": comment})
+            data = {form["select"]: form["scores"][-1], form["textarea"]: comment}
+            response = self.client.request(form["method"], form["action"], data=data)
             self.assertEqual(response.status_code, 303)
             self.assertTrue(response.headers["location"].startswith("/items/7?"))
             send.assert_called_with("POST", "/reservations/9/avis", token="token",
@@ -112,11 +154,21 @@ class LoanTests(unittest.TestCase):
     def test_bad_rating_keeps_comment_for_retry(self):
         self.client.cookies.set("access_token", "token")
         self.loan["statut"] = "terminee"
-        self.mock_api("create_review", side_effect=ApiError(422, []))
+        self.mock_api("create_review", side_effect=ApiError(422, [{"loc": ["body", "note"]}]))
         response = self.client.post(self.path + "/avis", data={"note": "3.5", "commentaire": "Helpful"})
         self.assertEqual(response.status_code, 422)
         self.assertIn("Select a whole number from 1 to 5.", response.text)
         self.assertIn("Helpful</textarea>", response.text)
+
+    def test_bad_comment_does_not_report_a_rating_error(self):
+        self.client.cookies.set("access_token", "token")
+        self.loan["statut"] = "terminee"
+        error = {"loc": ["body", "commentaire"], "type": "string_pattern_mismatch"}
+        self.mock_api("create_review", side_effect=ApiError(422, [error]))
+        response = self.client.post(self.path + "/avis", data={"note": "4", "commentaire": "a\x00b"})
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("Remove the null character from your comment.", response.text)
+        self.assertNotIn("Select a whole number", response.text)
 
 
 class ReservationPaginationTests(unittest.TestCase):

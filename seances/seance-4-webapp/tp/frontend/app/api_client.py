@@ -11,13 +11,17 @@ class ApiError(Exception):
         if isinstance(self.detail, list):
             labels = {
                 "titre": "Title", "tarif_jour": "Daily rate", "display_name": "Display name",
-                "date_debut": "Start date", "date_fin": "End date", "note": "Rating",
+                "date_debut": "Start date", "date_fin": "End date", "commentaire": "Comment",
             }
             messages = []
             for error in self.detail:
                 field = error.get("loc", ["request"])[-1]
                 if field == "display_name" and error.get("type") == "value_error":
                     messages.append("Enter a display name.")
+                elif field == "note":
+                    messages.append("Select a whole number from 1 to 5.")
+                elif field == "commentaire" and error.get("type") == "string_pattern_mismatch":
+                    messages.append("Remove the null character from your comment.")
                 else:
                     label = labels.get(field, str(field).capitalize())
                     messages.append(f"{label}: {error.get('msg', 'Invalid value')}")
