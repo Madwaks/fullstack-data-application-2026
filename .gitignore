@@ -132,6 +132,7 @@ dmypy.json
 *.soluce*
 *.http
 
+.vscode/
 .claude/
 CLAUDE.md
 AGENTS.md
