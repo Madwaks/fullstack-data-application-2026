@@ -55,3 +55,8 @@ class ItemRead(BaseModel):
     description: str | None
     tarif_jour: float
     disponible: bool
+
+
+class ItemDetail(ItemRead):
+    rating_average: float | None
+    review_count: int

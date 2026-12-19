@@ -10,7 +10,7 @@ def test_creer_item_et_le_relire(client_alice: TestClient):
     assert item == {'id': 1, 'owner_id': 1, **payload, 'description': None, 'disponible': True, 'owner': {'id': 1, 'display_name': 'Alice'}}
     lecture = client_alice.get(f"/items/{item['id']}")
     assert lecture.status_code == 200
-    assert lecture.json() == item
+    assert lecture.json() == {**item, "rating_average": None, "review_count": 0}
     second = client_alice.post('/items', json=payload)
     assert second.status_code == 201
     assert second.json()['id'] != item['id']
@@ -59,7 +59,7 @@ def test_put_remplace_et_reinitialise_les_champs_optionnels(client_alice, item_v
         'id': item_velo['id'], 'owner_id': 1, 'owner': {'id': 1, 'display_name': 'Alice'}, 'titre': 'Tente', 'tarif_jour': 12,
         'description': None, 'disponible': True,
     }
-    assert client_alice.get(path).json() == response.json()
+    assert client_alice.get(path).json() == {**response.json(), "rating_average": None, "review_count": 0}
 
 
 @pytest.mark.parametrize('changes', [
@@ -71,7 +71,7 @@ def test_patch_preserve_les_champs_non_fournis(client_alice, item_velo, changes)
     response = client_alice.patch(path, json=changes)
     assert response.status_code == 200
     assert response.json() == {**item_velo, **changes}
-    assert client_alice.get(path).json() == response.json()
+    assert client_alice.get(path).json() == {**response.json(), "rating_average": None, "review_count": 0}
 
 
 @pytest.mark.parametrize(('method', 'payload'), [
@@ -82,7 +82,7 @@ def test_patch_preserve_les_champs_non_fournis(client_alice, item_velo, changes)
 def test_modification_invalide_ne_change_pas_item(client_alice, item_velo, method, payload):
     path = f"/items/{item_velo['id']}"
     assert client_alice.request(method, path, json=payload).status_code == 422
-    assert client_alice.get(path).json() == item_velo
+    assert client_alice.get(path).json() == {**item_velo, "rating_average": None, "review_count": 0}
 
 
 def test_supprimer_item_et_verifier_absence(client_alice, item_velo):
@@ -152,3 +152,56 @@ def test_owner_vient_du_jeton_et_reste_prive(client_alice, bob):
     assert item['owner'] == {'id': 1, 'display_name': 'Alice'}
     assert item['owner_id'] != bob.id
     assert 'email' not in item['owner'] and 'password_hash' not in item['owner']
+
+
+def publish_item(lender, title):
+    response = lender.post("/items", json={"titre": title, "tarif_jour": 10})
+    assert response.status_code == 201
+    return response.json()["id"]
+
+
+def review_item(lender, borrower, item_id, note):
+    response = borrower.post("/reservations", json={
+        "item_id": item_id, "date_debut": "2026-12-01", "date_fin": "2026-12-03",
+    })
+    assert response.status_code == 201
+    path = f"/reservations/{response.json()['id']}"
+    assert lender.post(f"{path}/complete").status_code == 200
+    review = borrower.post(f"{path}/avis", json={"note": note, "commentaire": "Private text"})
+    assert review.status_code == 201
+
+
+def test_ac_03_1_public_lender_rating(client, client_alice, client_bob, client_charlie):
+    camera = publish_item(client_alice, "Camera")
+    tent = publish_item(client_alice, "Tent")
+    other = publish_item(client_charlie, "Tripod")
+    review_item(client_alice, client_bob, camera, 4)
+    review_item(client_alice, client_charlie, camera, 5)
+    review_item(client_charlie, client_bob, other, 1)
+    response = client.get(f"/items/{tent}")
+    assert response.status_code == 200
+    assert response.json()["rating_average"] == 4.5
+    assert response.json()["review_count"] == 2
+    assert "Private text" not in response.text
+
+
+def test_ac_03_2_lender_without_reviews(client, client_alice, client_bob):
+    camera = publish_item(client_alice, "Camera")
+    tent = publish_item(client_bob, "Tent")
+    review_item(client_alice, client_bob, camera, 5)
+    detail = client.get(f"/items/{tent}").json()
+    assert detail["rating_average"] is None
+    assert detail["review_count"] == 0
+
+
+def test_ac_03_3_new_review_refreshes_rating(client, client_alice, client_bob):
+    camera = publish_item(client_alice, "Camera")
+    tent = publish_item(client_alice, "Tent")
+    review_item(client_alice, client_bob, camera, 4)
+    review_item(client_alice, client_bob, camera, 5)
+    path = f"/items/{camera}"
+    before = client.get(path).json()
+    assert (before["rating_average"], before["review_count"]) == (4.5, 2)
+    review_item(client_alice, client_bob, tent, 3)
+    after = client.get(path).json()
+    assert (after["rating_average"], after["review_count"]) == (4.0, 3)

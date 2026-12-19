@@ -1,7 +1,8 @@
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.models import Avis
+from app.models import Avis, Item, Reservation
 
 
 class AvisRepository:
@@ -16,3 +17,12 @@ class AvisRepository:
             .returning(Avis)
         )
         return self.db.scalar(statement)
+
+    def lender_rating(self, owner_id: int):
+        statement = (
+            select(func.avg(Avis.note), func.count(Avis.id))
+            .join(Reservation, Reservation.id == Avis.reservation_id)
+            .join(Item, Item.id == Reservation.item_id)
+            .where(Item.owner_id == owner_id)
+        )
+        return self.db.execute(statement).one()

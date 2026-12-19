@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Path, Query, Response
 from app.api.deps import CurrentUser, DbSession
-from app.schemas.item import ItemCreate, ItemRead, ItemUpdate
+from app.schemas.item import ItemCreate, ItemDetail, ItemRead, ItemUpdate
 from app.services.item import ItemService
 
 router = APIRouter(prefix="/items", tags=["items"])
@@ -17,9 +17,10 @@ def create_item(payload: ItemCreate, current_user: CurrentUser, db: DbSession):
     return ItemService(db).create(payload, current_user_id=current_user.id)
 
 
-@router.get("/{item_id}", response_model=ItemRead)
+@router.get("/{item_id}", response_model=ItemDetail)
 def get_item(db: DbSession, item_id: int = Path(ge=1)):
-    return ItemService(db).get(item_id)
+    item, average, count = ItemService(db).detail(item_id)
+    return ItemDetail(**ItemRead.model_validate(item).model_dump(), rating_average=average, review_count=count)
 
 
 @router.put("/{item_id}", response_model=ItemRead)

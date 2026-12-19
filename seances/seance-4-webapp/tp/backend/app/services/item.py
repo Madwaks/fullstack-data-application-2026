@@ -1,5 +1,6 @@
 from app.core.exceptions import Forbidden, NotFound
 from app.models import Item
+from app.repositories.avis import AvisRepository
 from app.repositories.item import ItemRepository
 
 
@@ -13,6 +14,11 @@ class ItemService:
         if item is None:
             raise NotFound(f"Item {item_id} introuvable")
         return item
+
+    def detail(self, item_id):
+        item = self.get(item_id)
+        average, count = AvisRepository(self.db).lender_rating(item.owner_id)
+        return item, average, count
 
     def list(self, **filters):
         return self.repository.list(**filters)
