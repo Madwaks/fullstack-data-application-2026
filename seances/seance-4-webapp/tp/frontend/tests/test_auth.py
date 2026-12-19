@@ -19,7 +19,7 @@ class AuthTests(unittest.TestCase):
             self.assertEqual(self.client.get(path).status_code, 200)
         self.assertEqual(self.client.get("/deconnexion").status_code, 405)
         with patch.object(api_client, "list_items", return_value=[]):
-            self.assertIn("Se connecter", self.client.get("/items").text)
+            self.assertIn("Sign in", self.client.get("/items").text)
 
     def test_cookie_flags_secure_option_and_local_redirect(self):
         for secure in (False, True):

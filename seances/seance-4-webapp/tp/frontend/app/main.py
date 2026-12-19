@@ -1,5 +1,5 @@
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api_client import ApiError
@@ -26,17 +26,17 @@ def api_error_page(request: Request, exc: ApiError):
         target = request.url.path if request.method == "GET" else "/items"
         if request.method == "POST" and request.url.path == "/items":
             target = "/items/new"
-        elif request.method == "POST" and request.url.path.startswith("/items/") and request.url.path.endswith("/reservations"):
-            target = request.url.path.rsplit("/reservations", 1)[0]
+        elif request.method == "POST" and "/reservations" in request.url.path and "item_id" in request.path_params:
+            target = f"/items/{request.path_params['item_id']}"
         response = RedirectResponse("/connexion?" + urlencode({"suivant": local_path(target)}), status_code=303)
         response.delete_cookie(COOKIE_TOKEN, path="/", httponly=True, secure=COOKIE_SECURE, samesite="lax")
         return response
     messages = {
-        403: "Vous ne disposez pas des droits nécessaires.",
-        404: "Cette page n'existe pas ou plus.",
-        503: "Le service est momentanément indisponible. Réessayez dans un instant.",
+        403: "You do not have permission to do that.",
+        404: "We could not find that page.",
+        503: "The service is temporarily unavailable. Please try again later.",
     }
-    message = messages.get(exc.status_code, "Une erreur est survenue.")
+    message = messages.get(exc.status_code, "Something went wrong.")
     return templates.TemplateResponse(
         request, "erreur.html", {"message": message}, status_code=exc.status_code
     )

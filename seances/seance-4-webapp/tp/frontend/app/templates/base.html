@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,12 +10,12 @@
   <header>
     <nav>
       <a href="/" class="logo">GearShare</a>
-      <a href="/items">Objets</a>
+      <a href="/items">Items</a>
       {% if request.cookies.get('access_token') %}
-      <form method="post" action="/deconnexion"><button>Se déconnecter</button></form>
+      <form method="post" action="/deconnexion"><button>Sign out</button></form>
       {% else %}
-      <a href="/connexion">Se connecter</a>
-      <a href="/inscription">Créer un compte</a>
+      <a href="/connexion">Sign in</a>
+      <a href="/inscription">Create account</a>
       {% endif %}
     </nav>
   </header>

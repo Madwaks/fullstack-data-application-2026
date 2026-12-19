@@ -10,6 +10,7 @@ router = APIRouter()
 def detail_page(request, item_id, *, token=None, errors=None, values=None, message=None, status_code=200):
     return templates.TemplateResponse(request, "items/detail.html", {
         "item": api_client.get_item(item_id),
+        "viewer": api_client.me(token=token) if token else None,
         "reservations": api_client.list_reservations(item_id, token=token) if token else [],
         "errors": errors or [], "values": values or {}, "message": message,
     }, status_code=status_code)

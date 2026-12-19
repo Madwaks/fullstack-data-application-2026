@@ -1,20 +1,71 @@
 {% extends "base.html" %}
+{% block title %}{{ item.titre }} — GearShare{% endblock %}
 {% block content %}
-<h1>{{ item.titre }}</h1><p>{{ item.description or "Sans description" }}</p>
-<p>{{ item.tarif_jour }} € / jour — {{ "Disponible" if item.disponible else "Indisponible" }}</p>
-{% if message %}<p class="alerte alerte-succes">{{ message }}</p>{% endif %}
-<h2>Réservations</h2>
-{% if not request.cookies.get('access_token') %}
-<p><a href="/connexion?suivant=/items/{{ item.id }}">Connectez-vous pour consulter vos réservations et celles de vos objets.</a></p>
+<a href="/items">Back to items</a>
+<h1>{{ item.titre }}</h1>
+{% if item.description %}<p>{{ item.description }}</p>{% endif %}
+<p>€{{ item.tarif_jour }} per day · {{ "Available" if item.disponible else "Unavailable" }}</p>
+<p>Listed by <strong>{{ item.owner.display_name }}</strong></p>
+{% if item.review_count %}
+<p>Lender rating: {{ "%.1f"|format(item.rating_average) }}/5 · {{ item.review_count }} {{ "review" if item.review_count == 1 else "reviews" }}</p>
+{% else %}
+<p>No reviews yet</p>
 {% endif %}
-{% for reservation in reservations %}<p>{{ reservation.date_debut }} → {{ reservation.date_fin }} : {{ reservation.statut }}</p>
-{% if reservation.statut == "active" %}<form method="post" action="/reservations/{{ reservation.id }}">
-<input type="hidden" name="item_id" value="{{ item.id }}"><input type="hidden" name="statut" value="annulee"><button>Annuler</button></form>{% endif %}
-{% else %}<p>Aucune réservation.</p>{% endfor %}
-<h2>Réserver</h2>
-{% for error in errors %}<p class="alerte alerte-erreur">{{ error }}</p>{% endfor %}
+
+{% if message %}<p role="status" class="alerte alerte-succes">{{ message }}</p>{% endif %}
+{% for error in errors %}<p role="alert" class="alerte alerte-erreur">{{ error }}</p>{% endfor %}
+
+{% if not viewer %}
+<p><a href="/connexion?suivant=/items/{{ item.id }}">Sign in to reserve this item or manage your loans</a></p>
+{% else %}
+{% set is_owner = viewer.id == item.owner_id %}
+{% if not is_owner and item.disponible %}
+<h2>Reserve this item</h2>
 <form method="post" action="/items/{{ item.id }}/reservations">
-<label>Début <input type="date" name="date_debut" required value="{{ values.get('date_debut', '') }}"></label>
-<label>Fin <input type="date" name="date_fin" required value="{{ values.get('date_fin', '') }}"></label><button>Réserver</button></form>
-<p><a href="/items">Retour à la liste</a></p>
+  <label>Start date <input type="date" name="date_debut" required value="{{ values.get('date_debut', '') }}"></label>
+  <label>End date <input type="date" name="date_fin" required value="{{ values.get('date_fin', '') }}"></label>
+  <button>Reserve</button>
+</form>
+{% endif %}
+
+<h2>{{ "Reservations" if is_owner else "Your loans" }}</h2>
+{% set statuses = {"active": "Active", "annulee": "Cancelled", "terminee": "Completed"} %}
+{% for reservation in reservations|reverse %}
+  {% set path = "/items/%s/reservations/%s"|format(item.id, reservation.id) %}
+  <section>
+    <h3>{{ reservation.date_debut }} – {{ reservation.date_fin }} · {{ statuses[reservation.statut] }}</h3>
+    {% if reservation.statut == "active" %}
+      {% if is_owner %}
+      <form method="post" action="{{ path }}/complete">
+        <button>Complete loan</button>
+      </form>
+      {% endif %}
+      <form method="post" action="/reservations/{{ reservation.id }}">
+        <input type="hidden" name="item_id" value="{{ item.id }}">
+        <input type="hidden" name="statut" value="annulee">
+        <button>Cancel reservation</button>
+      </form>
+    {% elif reservation.statut == "terminee" and viewer.id == reservation.borrower_id %}
+      {% if reservation.has_review %}
+      <p>Review submitted</p>
+      {% else %}
+      <form method="post" action="{{ path }}/avis">
+        <label>Rating
+          <select name="note" required>
+            <option value="">Choose a rating</option>
+            {% for score in range(1, 6) %}<option value="{{ score }}">{{ score }} / 5</option>{% endfor %}
+          </select>
+        </label>
+        <label>Comment (optional)
+          <textarea name="commentaire">{% if values.reservation_id == reservation.id %}{{ values.commentaire }}{% endif %}</textarea>
+        </label>
+        <button>Leave a review</button>
+      </form>
+      {% endif %}
+    {% endif %}
+  </section>
+{% else %}
+  <p>No reservations yet.</p>
+{% endfor %}
+{% endif %}
 {% endblock %}

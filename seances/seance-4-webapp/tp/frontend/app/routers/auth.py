@@ -30,7 +30,7 @@ def login(request: Request, email: str = Form(""), password: str = Form(""), sui
         if exc.status_code not in (401, 422):
             raise
         response = auth_form(request, "auth/connexion.html", email=email, suivant=suivant,
-                             errors=["Email ou mot de passe incorrect."], status_code=exc.status_code)
+                             errors=["Incorrect email or password."], status_code=exc.status_code)
         response.delete_cookie(COOKIE_TOKEN, path="/", httponly=True, secure=COOKIE_SECURE, samesite="lax")
         return response
     response = RedirectResponse(local_path(suivant), status_code=303)
@@ -52,8 +52,10 @@ def register(request: Request, email: str = Form(""), password: str = Form(""),
     except ApiError as exc:
         if exc.status_code not in (409, 422):
             raise
+        errors = ["This email address is already registered."] if exc.status_code == 409 else exc.messages()
         return auth_form(request, "auth/inscription.html", email=email, display_name=display_name,
-                         suivant=suivant, errors=exc.messages(), status_code=exc.status_code)
+                         suivant=suivant, errors=errors,
+                         status_code=exc.status_code)
     return RedirectResponse("/connexion?" + urlencode({"suivant": local_path(suivant)}), status_code=303)
 
 
