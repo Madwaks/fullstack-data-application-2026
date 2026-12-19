@@ -89,8 +89,55 @@ class ApiClient:
     def get_me(self, token: str) -> dict[str, Any]:
         return self._send("GET", "/auth/me", token=token)
 
-    def list_items(self) -> List[dict[str, Any]]:
-        return self._send("GET", "/items")
+    def list_items(
+        self,
+        owner_id: int | None = None,
+        disponible: bool | None = None,
+        token: str | None = None,
+    ) -> List[dict[str, Any]]:
+        params = {}
+        if owner_id is not None:
+            params["owner_id"] = owner_id
+        if disponible is not None:
+            params["disponible"] = disponible
+        return self._send("GET", "/items", params=params or None, token=token)
+
+    def list_demandes(self, token: str | None) -> List[dict[str, Any]]:
+        return self._send("GET", "/demandes", token=token)
+
+    def create_demande(
+        self, data: dict[str, Any], token: str | None
+    ) -> dict[str, Any]:
+        return self._send("POST", "/demandes", json=data, token=token)
+
+    def get_demande(self, demande_id: int, token: str | None) -> dict[str, Any]:
+        return self._send("GET", f"/demandes/{demande_id}", token=token)
+
+    def cancel_demande(self, demande_id: int, token: str | None) -> dict[str, Any]:
+        return self._send(
+            "POST", f"/demandes/{demande_id}/annuler", token=token
+        )
+
+    def create_proposition(
+        self,
+        demande_id: int,
+        item_id: int,
+        message: str | None,
+        token: str | None,
+    ) -> dict[str, Any]:
+        return self._send(
+            "POST",
+            f"/demandes/{demande_id}/propositions",
+            json={"item_id": item_id, "message": message},
+            token=token,
+        )
+
+    def accept_proposition(
+        self, proposition_id: int, token: str | None
+    ) -> dict[str, Any]:
+        return self._send(
+            "POST", f"/propositions/{proposition_id}/accepter", token=token
+        )
 
     def get_item(self, item_id: int) -> dict[str, Any]:
         return self._send("GET", f"/items/{item_id}")

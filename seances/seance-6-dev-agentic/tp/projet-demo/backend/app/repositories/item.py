@@ -29,12 +29,15 @@ class ItemRepository:
         limit: int = 20,
         q: str | None = None,
         disponible: bool | None = None,
+        owner_id: int | None = None,
     ) -> list[Item]:
         stmt = select(Item).options(joinedload(Item.owner))
         if q:
             stmt = stmt.where(Item.titre.ilike(f"%{q}%"))
         if disponible is not None:
             stmt = stmt.where(Item.disponible == disponible)
+        if owner_id is not None:
+            stmt = stmt.where(Item.owner_id == owner_id)
         stmt = stmt.order_by(Item.id.asc()).offset(skip).limit(limit)
         return list(self.db.scalars(stmt).all())
 

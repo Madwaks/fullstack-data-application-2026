@@ -13,6 +13,7 @@ from app.core.exceptions import (
     NotFoundError,
 )
 from app.routers.avis import router as avis_router
+from app.routers.demandes_urgentes import router as demandes_urgentes_router
 from app.routers.etats_des_lieux import router as etats_des_lieux_router
 from app.routers.items import router as items_router
 from app.routers.prolongations import router as prolongations_router
@@ -70,6 +71,7 @@ def health(db: DbSession) -> dict[str, str]:
 
 
 app.include_router(items_router)
+app.include_router(demandes_urgentes_router)
 app.include_router(reservations_router)
 app.include_router(prolongations_router)
 app.include_router(auth_router)

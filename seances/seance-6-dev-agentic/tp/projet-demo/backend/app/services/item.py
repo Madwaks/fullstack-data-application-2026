@@ -23,8 +23,15 @@ class ItemService:
         limit: int = 20,
         q: str | None = None,
         disponible: bool | None = None,
+        owner_id: int | None = None,
     ) -> list[Item]:
-        return self.repo.list(skip=skip, limit=limit, q=q, disponible=disponible)
+        return self.repo.list(
+            skip=skip,
+            limit=limit,
+            q=q,
+            disponible=disponible,
+            owner_id=owner_id,
+        )
 
     def create_item(self, data: ItemCreate, owner_id: int) -> Item:
         return self.repo.add(data, owner_id=owner_id)
