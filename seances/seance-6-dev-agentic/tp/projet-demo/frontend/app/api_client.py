@@ -142,8 +142,53 @@ class ApiClient:
     def get_item(self, item_id: int) -> dict[str, Any]:
         return self._send("GET", f"/items/{item_id}")
 
+    def update_item(
+        self, item_id: int, data: dict[str, Any], token: str | None
+    ) -> dict[str, Any]:
+        return self._send(
+            "PATCH",
+            f"/items/{item_id}",
+            json=data,
+            token=token,
+        )
+
     def get_item_avis(self, item_id: int) -> dict[str, Any]:
         return self._send("GET", f"/items/{item_id}/avis")
+
+    def list_favoris(self, token: str | None) -> List[dict[str, Any]]:
+        return self._send("GET", "/favoris", token=token)
+
+    def add_favori(self, item_id: int, token: str | None) -> dict[str, Any]:
+        return self._send(
+            "POST",
+            f"/items/{item_id}/favoris",
+            token=token,
+        )
+
+    def remove_favori(self, item_id: int, token: str | None) -> None:
+        self._send("DELETE", f"/items/{item_id}/favoris", token=token)
+
+    def set_favori_alert(
+        self, item_id: int, active: bool, token: str | None
+    ) -> dict[str, Any]:
+        return self._send(
+            "PUT",
+            f"/items/{item_id}/favoris/alerte",
+            json={"active": active},
+            token=token,
+        )
+
+    def list_alertes(self, token: str | None) -> List[dict[str, Any]]:
+        return self._send("GET", "/alertes", token=token)
+
+    def mark_alerte_as_read(
+        self, alerte_id: int, token: str | None
+    ) -> dict[str, Any]:
+        return self._send(
+            "PATCH",
+            f"/alertes/{alerte_id}/lue",
+            token=token,
+        )
 
     def create_item(self, data: dict[str, Any], token: str | None) -> dict[str, Any]:
         return self._send("POST", "/items", json=data, token=token)

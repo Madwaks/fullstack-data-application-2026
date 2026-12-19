@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block title %}Mes favoris — GearShare{% endblock %}
+
+{% block content %}
+<h1>Mes favoris</h1>
+
+{% if request.query_params.get("retrait") == "ok" %}
+  <p class="alerte alerte-succes">Objet retiré de vos favoris.</p>
+{% endif %}
+{% if request.query_params.get("alerte") == "ok" %}
+  <p class="alerte alerte-succes">Préférence d'alerte mise à jour.</p>
+{% endif %}
+{% if erreurs %}
+  <div class="alerte alerte-erreur" role="alert">
+    <ul>
+      {% for erreur in erreurs %}
+        <li>{{ erreur }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+{% endif %}
+
+{% if favoris %}
+  <ul class="cartes-favoris">
+    {% for favori in favoris %}
+      <li class="carte-favori">
+        <h2><a href="/items/{{ favori.item.id }}">{{ favori.item.titre }}</a></h2>
+        <p>{{ favori.item.tarif_jour }} € / jour · {{ "Disponible" if favori.item.disponible else "Indisponible" }}</p>
+        <p>Proposé par {{ favori.item.owner.display_name }}</p>
+        <p>Alerte de disponibilité : {{ "active" if favori.alerte_active else "inactive" }}.</p>
+        <div class="actions-favori">
+          <form method="post" action="/favoris/{{ favori.item.id }}/alerte">
+            <button type="submit" name="active" value="{{ 'false' if favori.alerte_active else 'true' }}">
+              {{ "Désactiver l'alerte" if favori.alerte_active else "Activer l'alerte" }}
+            </button>
+          </form>
+          <form method="post" action="/favoris/{{ favori.item.id }}/supprimer">
+            <button type="submit" class="bouton-secondaire">Retirer des favoris</button>
+          </form>
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p>Vous n'avez pas encore de favoris. <a href="/items">Parcourir les objets</a>.</p>
+{% endif %}
+{% endblock %}

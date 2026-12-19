@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+
+{% block title %}Mes alertes — GearShare{% endblock %}
+
+{% block content %}
+<h1>Mes alertes</h1>
+
+{% if request.query_params.get("lecture") == "ok" %}
+  <p class="alerte alerte-succes">Alerte marquée comme lue.</p>
+{% endif %}
+{% if erreurs %}
+  <div class="alerte alerte-erreur" role="alert">
+    <ul>
+      {% for erreur in erreurs %}
+        <li>{{ erreur }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+{% endif %}
+
+<p class="compteur-alertes" aria-live="polite">
+  {{ nombre_non_lues }} alerte{{ "" if nombre_non_lues == 1 else "s" }} non lue{{ "" if nombre_non_lues == 1 else "s" }}.
+</p>
+
+{% if alertes %}
+  <ul class="cartes-favoris">
+    {% for alerte in alertes %}
+      <li class="carte-favori {% if not alerte.lue %}alerte-non-lue{% endif %}">
+        <p>
+          {% if alerte.lue %}
+            <span class="badge-alerte badge-lue">Lue</span>
+          {% else %}
+            <span class="badge-alerte badge-non-lue">Non lue</span>
+          {% endif %}
+          L'objet <a href="/items/{{ alerte.item.id }}">{{ alerte.item.titre }}</a> est de nouveau disponible.
+        </p>
+        <p>Reçue le {{ alerte.created_at }}.</p>
+        {% if not alerte.lue %}
+          <form method="post" action="/alertes/{{ alerte.id }}/lue">
+            <button type="submit">Marquer comme lue</button>
+          </form>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p>Vous n'avez pas encore d'alerte de disponibilité.</p>
+{% endif %}
+{% endblock %}

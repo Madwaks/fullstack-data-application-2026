@@ -18,6 +18,7 @@ from app.repositories.item import ItemRepository
 from app.repositories.passation import PassationRepository
 from app.repositories.reservation import ReservationRepository
 from app.schemas.passation import PassationRead
+from app.services.alerte import AlerteService
 
 
 class PassationService:
@@ -80,11 +81,19 @@ class PassationService:
     def validate_restitution(
         self, reservation_id: int, user_id: int, code: str
     ) -> PassationRead:
-        reservation, _ = self._get_reservation_and_item(reservation_id)
+        reservation, item = self._get_reservation_and_item(reservation_id)
         if reservation.borrower_id != user_id:
             raise ForbiddenError(
                 "Seul l'emprunteur peut valider la restitution"
             )
+
+        item = self.item_repo.get_for_update(item.id)
+        if item is None:
+            raise NotFoundError(f"Objet de la réservation {reservation_id} introuvable")
+        reservation = self.reservation_repo.get(reservation_id)
+        if reservation is None:
+            raise NotFoundError(f"Réservation {reservation_id} introuvable")
+        self.db.refresh(reservation)
         if reservation.statut != "active":
             raise ConflictError(
                 "Seule une réservation active peut valider la restitution"
@@ -106,6 +115,7 @@ class PassationService:
         passation.restitution_valide_at = datetime.now(timezone.utc)
         reservation.statut = "terminee"
         self.db.flush()
+        AlerteService(self.db).notify_item_available(item.id)
         return self._to_read(passation, is_borrower=True)
 
     def _get_reservation_and_item(

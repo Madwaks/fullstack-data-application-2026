@@ -4,10 +4,12 @@ from app.core.exceptions import ForbiddenError, NotFoundError
 from app.models.item import Item
 from app.repositories.item import ItemRepository
 from app.schemas.item import ItemCreate, ItemUpdate
+from app.services.alerte import AlerteService
 
 
 class ItemService:
     def __init__(self, db: Session) -> None:
+        self.db = db
         self.repo = ItemRepository(db)
 
     def get_item(self, item_id: int) -> Item:
@@ -37,10 +39,17 @@ class ItemService:
         return self.repo.add(data, owner_id=owner_id)
 
     def update_item(self, item_id: int, data: ItemUpdate, user_id: int) -> Item:
-        item = self.get_item(item_id)
+        item = self.repo.get_for_update(item_id)
+        if item is None:
+            raise NotFoundError(f"Item {item_id} introuvable")
         if item.owner_id != user_id:
             raise ForbiddenError("Vous n'êtes pas le propriétaire de cet objet")
-        return self.repo.update(item, data)
+
+        was_available = item.disponible
+        updated_item = self.repo.update(item, data)
+        if not was_available and updated_item.disponible:
+            AlerteService(self.db).notify_item_available(item_id)
+        return updated_item
 
     def delete_item(self, item_id: int, user_id: int) -> None:
         item = self.get_item(item_id)

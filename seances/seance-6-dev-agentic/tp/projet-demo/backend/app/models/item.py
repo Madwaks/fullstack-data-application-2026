@@ -8,6 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.models.base import Base
 
 if TYPE_CHECKING:
+    from app.models.favori import Favori
     from app.models.reservation import Reservation
     from app.models.user import User
 
@@ -43,4 +44,9 @@ class Item(Base):
     reservations: Mapped[list["Reservation"]] = relationship(
         back_populates="item",
         cascade="all, delete-orphan",
+    )
+    favoris: Mapped[list["Favori"]] = relationship(
+        back_populates="item",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
     )

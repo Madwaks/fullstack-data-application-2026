@@ -68,10 +68,29 @@ class ProlongationUiTests(unittest.TestCase):
             )
         )
         stack.enter_context(
+            patch.object(api_client, "list_favoris", return_value=[])
+        )
+        stack.enter_context(
             patch.object(
                 api_client,
                 "list_item_reservations",
                 return_value=reservations,
+            )
+        )
+        stack.enter_context(
+            patch.object(api_client, "get_etats_des_lieux", return_value={})
+        )
+        stack.enter_context(
+            patch.object(
+                api_client,
+                "get_passation",
+                return_value={
+                    "reservation_id": 70,
+                    "tentatives_retrait": 0,
+                    "tentatives_restitution": 0,
+                    "retrait_valide_at": None,
+                    "restitution_valide_at": None,
+                },
             )
         )
         return stack.enter_context(
@@ -191,10 +210,29 @@ class ProlongationUiTests(unittest.TestCase):
             )
         )
         stack.enter_context(
+            patch.object(api_client, "list_favoris", return_value=[])
+        )
+        stack.enter_context(
             patch.object(
                 api_client,
                 "list_item_reservations",
                 return_value=[reservation],
+            )
+        )
+        stack.enter_context(
+            patch.object(api_client, "get_etats_des_lieux", return_value={})
+        )
+        stack.enter_context(
+            patch.object(
+                api_client,
+                "get_passation",
+                return_value={
+                    "reservation_id": 70,
+                    "tentatives_retrait": 0,
+                    "tentatives_restitution": 0,
+                    "retrait_valide_at": None,
+                    "restitution_valide_at": None,
+                },
             )
         )
         stack.enter_context(

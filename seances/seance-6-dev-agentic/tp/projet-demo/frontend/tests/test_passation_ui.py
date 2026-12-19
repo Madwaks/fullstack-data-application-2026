@@ -55,10 +55,21 @@ def _configure_detail_mocks(
         "get_me",
         lambda _token: {"id": current_user_id},
     )
+    monkeypatch.setattr(api_client, "list_favoris", lambda **_kwargs: [])
     monkeypatch.setattr(
         api_client,
         "list_item_reservations",
         lambda _item_id, **_kwargs: [reservation],
+    )
+    monkeypatch.setattr(
+        api_client,
+        "get_etats_des_lieux",
+        lambda _reservation_id, **_kwargs: {},
+    )
+    monkeypatch.setattr(
+        api_client,
+        "list_prolongations",
+        lambda _reservation_id, **_kwargs: [],
     )
     monkeypatch.setattr(
         api_client,

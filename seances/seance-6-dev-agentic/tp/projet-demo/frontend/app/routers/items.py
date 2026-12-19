@@ -30,6 +30,7 @@ def load_item_detail_context(
     avis = api_client.get_item_avis(item_id)
     reservations: list[dict[str, Any]] = []
     current_user_id = None
+    favori = None
     etats_des_lieux: dict[int, dict[str, Any]] = {}
     prolongations_par_reservation: dict[int, list[dict[str, Any]]] = {}
     passations: dict[int, dict[str, Any]] = {}
@@ -42,10 +43,19 @@ def load_item_detail_context(
                 raise
         else:
             try:
+                owner_id = item["owner"]["id"]
+                if current_user_id != owner_id:
+                    favori = next(
+                        (
+                            entry
+                            for entry in api_client.list_favoris(token=token)
+                            if entry["item"]["id"] == item_id
+                        ),
+                        None,
+                    )
                 reservations = api_client.list_item_reservations(
                     item_id, token=token
                 )
-                owner_id = item["owner"]["id"]
                 for reservation in reservations:
                     is_owner = current_user_id == owner_id
                     is_borrower = current_user_id == reservation["borrower_id"]
@@ -78,6 +88,7 @@ def load_item_detail_context(
                 prolongations_par_reservation = {}
                 passations = {}
                 current_user_id = None
+                favori = None
 
     avis_reservation_ids = {
         entry["reservation_id"] for entry in avis["avis"]
@@ -88,6 +99,7 @@ def load_item_detail_context(
         "avis_reservation_ids": avis_reservation_ids,
         "reservations": reservations,
         "current_user_id": current_user_id,
+        "favori": favori,
         "etats_des_lieux": etats_des_lieux,
         "prolongations_par_reservation": prolongations_par_reservation,
         "passations": passations,

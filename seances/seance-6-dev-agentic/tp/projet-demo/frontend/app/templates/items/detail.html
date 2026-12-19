@@ -8,6 +8,18 @@
 {% if request.query_params.get("reservation") == "ok" %}
   <p class="alerte alerte-succes">Réservation effectuée avec succès !</p>
 {% endif %}
+{% if request.query_params.get("ajout") == "ok" %}
+  <p class="alerte alerte-succes">Objet ajouté à vos favoris.</p>
+{% endif %}
+{% if request.query_params.get("favori_retrait") == "ok" %}
+  <p class="alerte alerte-succes">Objet retiré de vos favoris.</p>
+{% endif %}
+{% if request.query_params.get("alerte") == "ok" %}
+  <p class="alerte alerte-succes">Préférence d'alerte mise à jour.</p>
+{% endif %}
+{% if request.query_params.get("disponibilite") == "ok" %}
+  <p class="alerte alerte-succes">Objet remis en disponibilité.</p>
+{% endif %}
 {% if request.query_params.get("annulation") == "ok" %}
   <p class="alerte alerte-succes">Réservation annulée.</p>
 {% endif %}
@@ -56,6 +68,34 @@
 <p><strong>Tarif :</strong> {{ item.tarif_jour }} € / jour</p>
 <p><strong>Statut :</strong> {{ "Disponible" if item.disponible else "Indisponible" }}</p>
 <p><strong>Description :</strong> {{ item.description or "Aucune description." }}</p>
+
+{% if current_user_id == item.owner.id and not item.disponible %}
+  <form method="post" action="/items/{{ item.id }}/disponibilite">
+    <button type="submit">Remettre l'objet en disponibilité</button>
+  </form>
+{% elif current_user_id and current_user_id != item.owner.id %}
+  {% if favori %}
+    <p>Objet ajouté à vos favoris.</p>
+    <form method="post" action="/items/{{ item.id }}/favoris/supprimer">
+      <button type="submit">Retirer des favoris</button>
+    </form>
+    <form method="post" action="/items/{{ item.id }}/favoris/alerte">
+      <button type="submit" name="active" value="{{ 'false' if favori.alerte_active else 'true' }}">
+        {{ "Désactiver l'alerte" if favori.alerte_active else "Activer l'alerte de disponibilité" }}
+      </button>
+    </form>
+    <p>Alerte de disponibilité : {{ "active" if favori.alerte_active else "inactive" }}.</p>
+  {% else %}
+    <form method="post" action="/items/{{ item.id }}/favoris">
+      <button type="submit">Ajouter aux favoris</button>
+    </form>
+  {% endif %}
+{% elif not current_user_id %}
+  <p>
+    <a href="/connexion?suivant=/items/{{ item.id }}">Connectez-vous</a>
+    pour ajouter cet objet à vos favoris et suivre sa disponibilité.
+  </p>
+{% endif %}
 
 <hr>
 
