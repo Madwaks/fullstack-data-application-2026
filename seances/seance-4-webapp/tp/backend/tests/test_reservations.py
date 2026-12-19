@@ -118,3 +118,38 @@ def test_patch_annulation_et_reutilisation_creneau(client_bob, reservation_activ
     assert client_bob.patch(path, json={'statut': 'annulee'}).status_code == 200
     assert client_bob.patch(path, json={'statut': 'annulee'}).status_code == 409
     assert client_bob.post('/reservations', json={**PAYLOAD, 'item_id': reservation_active['item_id']}).status_code == 201
+
+
+def test_ac_01_1_owner_completes_active_loan(client_alice, client_bob, reservation_active):
+    path = f"/reservations/{reservation_active['id']}"
+    response = client_alice.post(f"{path}/complete")
+    assert response.status_code == 200
+    assert response.json() == {**reservation_active, "statut": "terminee"}
+    assert client_bob.patch(path, json={"statut": "annulee"}).status_code == 409
+    assert client_bob.get(path).json() == response.json()
+
+
+def test_ac_01_2_anonymous_completion_401(client, client_alice, reservation_active):
+    path = f"/reservations/{reservation_active['id']}"
+    assert client.post(f"{path}/complete").status_code == 401
+    assert client_alice.get(path).json() == reservation_active
+
+
+def test_ac_01_3_non_owner_completion_403(client_bob, client_charlie, reservation_active):
+    path = f"/reservations/{reservation_active['id']}"
+    for actor in (client_bob, client_charlie):
+        assert actor.post(f"{path}/complete", json={"owner_id": 1}).status_code == 403
+        assert client_bob.get(path).json() == reservation_active
+
+
+@pytest.mark.parametrize("action", ["annuler", "complete"])
+def test_ac_01_4_inactive_completion_409(client_alice, reservation_active, action):
+    path = f"/reservations/{reservation_active['id']}"
+    first = client_alice.post(f"{path}/{action}")
+    assert first.status_code == 200
+    assert client_alice.post(f"{path}/complete").status_code == 409
+    assert client_alice.get(path).json() == first.json()
+
+
+def test_ac_01_5_missing_reservation_404(client_alice):
+    assert client_alice.post("/reservations/999/complete").status_code == 404

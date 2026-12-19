@@ -31,3 +31,8 @@ def update_reservation(payload: ReservationUpdate, current_user: CurrentUser, db
 @router.post("/{reservation_id}/annuler", response_model=ReservationRead, deprecated=True)
 def cancel_reservation(current_user: CurrentUser, db: DbSession, reservation_id: int = Path(ge=1)):
     return ReservationService(db).cancel(reservation_id, current_user_id=current_user.id)
+
+
+@router.post("/{reservation_id}/complete", response_model=ReservationRead)
+def complete_reservation(current_user: CurrentUser, db: DbSession, reservation_id: int = Path(ge=1)):
+    return ReservationService(db).complete(reservation_id, current_user_id=current_user.id)

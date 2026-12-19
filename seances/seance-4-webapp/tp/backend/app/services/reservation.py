@@ -47,3 +47,15 @@ class ReservationService:
         reservation.statut = "annulee"
         self.db.flush()
         return reservation
+
+    def complete(self, reservation_id, *, current_user_id):
+        reservation = self.repository.get(reservation_id, lock=True)
+        if reservation is None:
+            raise NotFound("Reservation not found.")
+        if reservation.item.owner_id != current_user_id:
+            raise Forbidden("Only the lender can complete this loan.")
+        if reservation.statut != "active":
+            raise Conflict("Only active loans can be completed.")
+        reservation.statut = "terminee"
+        self.db.flush()
+        return reservation
